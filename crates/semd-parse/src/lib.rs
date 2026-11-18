@@ -1,5 +1,42 @@
-//! `semd-parse`: tree-sitter frontends and symbol extraction (M3).
+//! `semd-parse`: tree-sitter frontends, normalization, symbol extraction.
 //!
-//! Placeholder: language registry, queries and normalization arrive with
-//! milestone M3. The crate exists now so the workspace layout is stable.
+//! M3 implements Rust only. New languages (M6) add a variant in
+//! [`registry`], a query under `queries/` and a module under [`langs`];
+//! `semd-analyze` must not change.
+
 #![forbid(unsafe_code)]
+
+pub mod error;
+pub mod langs;
+pub mod normalize;
+pub mod registry;
+
+use semd_core::{LanguageId, RepoPath};
+
+pub use error::ParseError;
+pub use registry::{detect_language, Language};
+
+/// One parsed file: sorted symbols with local ids.
+#[derive(Debug)]
+pub struct ParsedFile {
+    pub language: LanguageId,
+    pub symbols: Vec<semd_core::Symbol>,
+    /// True when tree-sitter reported an `ERROR`/`MISSING` node: the symbol
+    /// list is best-effort for this file.
+    pub had_errors: bool,
+}
+
+/// Extract symbols from `text`. Returns `None` when the path's language is
+/// unsupported (M3: everything but Rust).
+pub fn extract_file(path: &RepoPath, text: &str) -> Result<Option<ParsedFile>, ParseError> {
+    match detect_language(path) {
+        Some(Language::Rust) => langs::rust::extract(text).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Minimum body tokens before a MinHash sketch is computed. Mirrors
+/// `AnalysisConfig::min_sketch_tokens` (kept in sync by convention; parse
+/// cannot depend on config, and analyze degrades gracefully without a
+/// sketch).
+pub const MIN_SKETCH_TOKENS: u32 = 20;

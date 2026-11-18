@@ -1,0 +1,4 @@
+Symbol-only fixture: validated by `cargo test -p semd-parse`
+(`crates/semd-parse/tests/rust_fixtures.rs`), not by `cargo xtask fixtures`.
+`old/` and `new/` are intentionally identical — M4's diff fixtures assert
+deltas, while this fixture asserts the extracted tree.

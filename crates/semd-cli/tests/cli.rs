@@ -108,7 +108,6 @@ fn unimplemented_subcommands_fail_cleanly() {
     for args in [
         vec!["pr", "owner/repo#1"],
         vec!["compare", "https://example.com/r.git", "a..b"],
-        vec!["symbols"],
     ] {
         semd()
             .current_dir(t.path())
@@ -165,6 +164,63 @@ fn no_renames_flag_disables_move_detection() {
         .collect();
     kinds.sort_unstable();
     assert_eq!(kinds, vec!["added", "deleted"]);
+}
+
+#[test]
+fn symbols_head_json_lists_rust_symbols() {
+    let t = TestRepo::init();
+    t.write("src/lib.rs", "pub fn hello() {}\nfn quiet() {}\n");
+    t.write("notes.txt", "not rust\n");
+    t.commit("base");
+
+    // M3 acceptance shape: files[] | select(.path=="src/lib.rs") | .symbols | length > 0
+    let out = semd()
+        .current_dir(t.path())
+        .args(["symbols", "HEAD", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let files = value["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1, "only .rs files are listed: {value}");
+    assert_eq!(files[0]["path"], "src/lib.rs");
+    assert!(!files[0]["symbols"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn symbols_rejects_ranges() {
+    let t = TestRepo::init();
+    t.write("src/lib.rs", "fn f() {}\n");
+    t.commit("base");
+    semd()
+        .current_dir(t.path())
+        .args(["symbols", "HEAD~1..HEAD"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("single revision"));
+}
+
+#[test]
+fn symbols_path_filter() {
+    let t = TestRepo::init();
+    t.write("src/a.rs", "fn a() {}\n");
+    t.write("src/b.rs", "fn b() {}\n");
+    t.commit("base");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["symbols", "HEAD", "--json", "--path", "src/a.rs"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let files = value["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0]["path"], "src/a.rs");
 }
 
 #[test]

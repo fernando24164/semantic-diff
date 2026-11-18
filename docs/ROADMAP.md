@@ -15,7 +15,7 @@ whose dependencies are complete and whose status is not `DONE`.
 | M0 Bootstrap | DONE | — | 0.5 session |
 | M1 Git ingestion + raw diff | DONE | M0 | 1–2 sessions |
 | M2 File renames and moves | DONE | M1 | 1 session |
-| M3 Symbol extraction (Rust) | TODO | M1 | 2 sessions |
+| M3 Symbol extraction (Rust) | DONE | M1 | 2 sessions |
 | M4 Symbol matching + semantic view | TODO | M2, M3 | 2–3 sessions |
 | M5 Renderer polish | TODO | M4 | 2 sessions |
 | M6 Block moves, refactor hints, more languages | TODO | M4, M5 | 3 sessions |
@@ -215,26 +215,26 @@ renames remain ambiguous rather than inventing a pairing; snapshots updated.
 
 ## M3 — Symbol extraction (Rust)
 
-**Status:** TODO · **Depends:** M1 · **Estimate:** 2 sessions (split into M3.1/M3.2 if needed)
+**Status:** DONE (`feat/rust-symbol-extraction`) · **Depends:** M1 · **Estimate:** 2 sessions
 **Demo:** `semd symbols HEAD --json` lists functions, structs, traits, impl methods with qualified
 names and spans.
 
 ### Deliverables
 
-- [ ] `semd-parse` registry: `Language::Rust`, extension map, `LanguageSupport` table.
-- [ ] `tree-sitter` + `tree-sitter-rust` pinned; `queries/rust.scm` capturing
+- [x] `semd-parse` registry: `Language::Rust`, extension map, `LanguageSupport` table.
+- [x] `tree-sitter` + `tree-sitter-rust` pinned; `queries/rust.scm` capturing
       `@item @name @params @body @owner`.
-- [ ] Covered items: `function_item`, `struct_item`, `enum_item`, `trait_item`, `impl_item`
+- [x] Covered items: `function_item`, `struct_item`, `enum_item`, `trait_item`, `impl_item`
       (methods as children; impl itself is a container, not a delta), `mod_item`, `const_item`,
       `static_item`, `type_item`, `macro_definition`. Skip closures, local fns, macro bodies.
-- [ ] Qualified names: `foo`, `impl Parser::foo`, `mod db::foo`; stable parent/child links.
-- [ ] Spans 1-based inclusive; signature text collapsed to one line, name excluded from the hash.
-- [ ] Normalization: leaf tokens, comments dropped (docs tracked separately), `,`/`;` dropped,
+- [x] Qualified names: `foo`, `impl Parser::foo`, `mod db::foo`; stable parent/child links.
+- [x] Spans 1-based inclusive; signature text collapsed to one line, name excluded from the hash.
+- [x] Normalization: leaf tokens, comments dropped (docs tracked separately), `,`/`;` dropped,
       identifiers/literals preserved for `body_exact`, erased for `shape_exact`.
-- [ ] Fingerprints: `body_exact`, `shape_exact`, `signature_exact`, `doc_exact`,
+- [x] Fingerprints: `body_exact`, `shape_exact`, `signature_exact`, `doc_exact`,
       `FINGERPRINT_ALGO_VERSION`; MinHash (64 × 5-token shingles) for ≥ 20 tokens.
-- [ ] `semd symbols` command (unstable output) + JSON dump; `--path` filter.
-- [ ] Unit tests: every Rust construct above; comment-only edit → equal `body_exact`; rustfmt-style
+- [x] `semd symbols` command (unstable output) + JSON dump; `--path` filter.
+- [x] Unit tests: every Rust construct above; comment-only edit → equal `body_exact`; rustfmt-style
       reformat → equal `body_exact`; rename of the function → equal `body_exact`;
       determinism across runs; span conversion.
 
@@ -247,6 +247,20 @@ cargo run -p semd-cli -- symbols HEAD --json | jq -e '.files[] | select(.path=="
 
 Expected: fixture `fixtures/rust/symbol-tree/` matches `facts.json`; no symbol nested inside a
 macro body; impl methods appear once, not twice.
+
+**Completion notes (M3, `feat/rust-symbol-extraction`):**
+- One global query + ancestry classification in code (no second query, no
+  double counting); `function_signature_item` covers bodiless trait methods.
+- Signature trailing `;`/`=` trimmed like `{`/`:` (declarators, not
+  terminators); own name excluded from the signature hash per spec.
+- New deps pinned: `tree-sitter` 0.25, `tree-sitter-rust` 0.24 (MIT),
+  `blake3` (CC0/Apache-2.0), `xxhash-rust` with `xxh3` (MIT) — all pre-listed
+  in `ARCHITECTURE.md` §14 for this milestone. Alternatives considered: `syn`
+  (Rust-only, no query reuse for M6), std hashing (not stable across runs).
+- `Repo::read_tree` added to `semd-git` for the debug command (M4 will read
+  only changed blobs); `semd symbols` output stays explicitly unstable.
+- Symbol-only fixtures skip `xtask fixtures` via `.symbols-only` and are
+  validated by `cargo test -p semd-parse` instead.
 
 ### Traps
 

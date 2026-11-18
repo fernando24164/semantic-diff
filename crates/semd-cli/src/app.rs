@@ -16,7 +16,7 @@ pub fn run(cli: Cli) -> i32 {
         Some(Command::Diff(args)) => run_diff(args),
         Some(Command::Pr(_)) => stub("semd pr is not implemented until M7"),
         Some(Command::Compare(_)) => stub("semd compare is not implemented until M7"),
-        Some(Command::Symbols(_)) => stub("semd symbols is not implemented until M3"),
+        Some(Command::Symbols(args)) => run_symbols(args),
         Some(Command::Completions(_)) => stub("semd completions is not implemented until M9"),
     }
 }
@@ -180,6 +180,114 @@ fn resolve_mode(args: &DiffArgs) -> Result<RenderMode, String> {
 
 fn stdout_tty_width() -> Option<usize> {
     terminal_size::terminal_size().map(|(w, _)| w.0 as usize)
+}
+
+/// Debug command: dump the extracted symbol tree for one commit revision.
+/// Output format is explicitly unstable (ADR-0004); parse `--json` only in
+/// tests, never in integrations.
+fn run_symbols(args: SymbolsArgs) -> i32 {
+    logging::init(0, false);
+
+    let config = match config_load::load() {
+        Ok(c) => c,
+        Err(e) => return fail(&e),
+    };
+
+    // A single revision: default `HEAD`. Ranges are rejected — symbols
+    // inspects one tree, not a diff.
+    let rev_text = args.revspec.clone().unwrap_or_else(|| "HEAD".to_owned());
+    let revspec = match RevSpec::parse(&rev_text) {
+        Ok(r @ (RevSpec::RevToWorktree(_) | RevSpec::HeadToWorktree | RevSpec::HeadToIndex)) => r,
+        Ok(_) => return fail("semd symbols takes a single revision, not a range"),
+        Err(e) => return fail(&e.to_string()),
+    };
+
+    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let repo = match Repo::discover(&cwd) {
+        Ok(r) => r,
+        Err(e) => return fail(&e.to_string()),
+    };
+    let resolved = match repo.resolve(&revspec) {
+        Ok(r) => r,
+        Err(e) => return fail(&e.to_string()),
+    };
+    let Some(commit) = resolved.base_rev.commit else {
+        return fail("semd symbols requires a revision that resolves to a commit");
+    };
+
+    let entries = match repo.read_tree(&commit, config.max_file_bytes) {
+        Ok(e) => e,
+        Err(e) => return fail(&e.to_string()),
+    };
+
+    let mut files = Vec::new();
+    for entry in &entries {
+        if semd_parse::detect_language(&entry.path).is_none() {
+            continue;
+        }
+        if let Some(filter) = &args.path {
+            if entry.path.0 != *filter && !entry.path.0.starts_with(&format!("{filter}/")) {
+                continue;
+            }
+        }
+        let text = entry
+            .bytes
+            .as_ref()
+            .map(|b| String::from_utf8_lossy(b).into_owned());
+        let (symbols, skipped) = match (&text, entry.skip) {
+            (Some(t), None) => match semd_parse::extract_file(&entry.path, t) {
+                Ok(Some(parsed)) => (parsed.symbols, None),
+                Ok(None) => (Vec::new(), None),
+                Err(e) => (Vec::new(), Some(format!("parse error: {e}"))),
+            },
+            _ => (
+                Vec::new(),
+                Some(match entry.skip {
+                    Some(semd_git::TreeSkip::Binary) => "binary".to_owned(),
+                    Some(semd_git::TreeSkip::TooLarge) => "too_large".to_owned(),
+                    Some(semd_git::TreeSkip::Submodule) => "submodule".to_owned(),
+                    None => "unreadable".to_owned(),
+                }),
+            ),
+        };
+        files.push(serde_json::json!({
+            "path": entry.path.0,
+            "language": "rust",
+            "symbols": symbols,
+            "skipped": skipped,
+        }));
+    }
+
+    if args.json {
+        let doc = serde_json::json!({"rev": rev_text, "files": files});
+        match serde_json::to_string_pretty(&doc) {
+            Ok(text) => {
+                println!("{text}");
+                exit::SUCCESS
+            }
+            Err(e) => fail(&format!("cannot serialize symbols: {e}")),
+        }
+    } else {
+        for file in &files {
+            let path = file["path"].as_str().unwrap_or("?");
+            let symbols = file["symbols"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            println!("{path} (rust, {} symbols)", symbols.len());
+            for s in symbols {
+                let kind = s["kind"].as_str().unwrap_or("?");
+                let name = s["qualified_name"].as_str().unwrap_or("?");
+                let span = s["span"].as_object();
+                let (start, end) = match span {
+                    Some(o) => (
+                        o.get("start").and_then(|v| v.as_u64()).unwrap_or(0),
+                        o.get("end").and_then(|v| v.as_u64()).unwrap_or(0),
+                    ),
+                    None => (0, 0),
+                };
+                println!("  {kind} {name} [{start}-{end}]");
+            }
+        }
+        exit::SUCCESS
+    }
 }
 
 fn fail(message: &str) -> i32 {

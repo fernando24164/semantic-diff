@@ -11,11 +11,13 @@ mod discover;
 mod error;
 mod revspec;
 mod tree_diff;
+mod tree_read;
 mod worktree;
 
 pub use error::GitError;
 pub use revspec::{Resolved, RevSpec};
 pub use tree_diff::{DiffRequest, RawFileChange};
+pub use tree_read::{TreeEntry, TreeSkip};
 
 /// Open handle to a git repository. Hides `git2::Repository`.
 pub struct Repo {

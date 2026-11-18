@@ -1,11 +1,11 @@
-//! CLI surface for M1 (`docs/CLI.md` §§1–3, subset).
+//! CLI surface for M1–M3 (`docs/CLI.md` §§1–3, §5 subset).
 //!
 //! Implemented now: `semd [REVSPEC]`, `semd diff`, `--staged`,
 //! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
-//! `--context`, `--no-renames` (accepted, no-op until M2), `--exit-code`,
-//! `-q/-v`. Deferred: `pr`, `compare`, `symbols`, `completions` (stubs
-//! that fail cleanly with exit 2), config-file flags (M9), `--jobs`,
-//! `--no-cache`, filters (M4/M5).
+//! `--context`, `--no-renames`, `--exit-code`, `-q/-v`, `semd symbols`
+//! (debug, unstable output). Deferred: `pr`, `compare`, `completions`
+//! (stubs that fail cleanly with exit 2), config-file flags (M9),
+//! `--jobs`, `--no-cache`, filters (M4/M5).
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -30,8 +30,8 @@ pub enum Command {
     Pr(StubRefArg),
     /// Compare a remote repository range (not implemented until M7).
     Compare(StubCompareArg),
-    /// Dump extracted symbols (not implemented until M3).
-    Symbols(StubSymbolsArg),
+    /// Dump the extracted symbol tree for one revision (unstable output).
+    Symbols(SymbolsArgs),
     /// Generate shell completions (not implemented until M9).
     Completions(StubCompletionsArg),
 }
@@ -49,8 +49,15 @@ pub struct StubCompareArg {
 }
 
 #[derive(Debug, Args)]
-pub struct StubSymbolsArg {
+pub struct SymbolsArgs {
+    /// Revision to inspect (default: `HEAD`). Must resolve to a commit.
     pub revspec: Option<String>,
+    /// Machine-readable dump (unstable format).
+    #[arg(long)]
+    pub json: bool,
+    /// Only include this path (file or directory prefix).
+    #[arg(long)]
+    pub path: Option<String>,
 }
 
 #[derive(Debug, Args)]
