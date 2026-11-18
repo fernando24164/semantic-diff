@@ -1,0 +1,535 @@
+# ROADMAP
+
+Executable plan for `semd` v0.1. Each milestone is sized for **one agent session** unless noted,
+ends in a demoable state, and has acceptance commands. An agent should pick the first milestone
+whose dependencies are complete and whose status is not `DONE`.
+
+- Status: `READY` (dependencies done), `IN PROGRESS`, `DONE`, `BLOCKED`.
+- Update this table and the milestone checkboxes in the same PR that completes the work.
+- Do not start two milestones at once. Do not implement a later milestone "while here".
+
+## Status board
+
+| Milestone | Status | Depends on | Estimate |
+|---|---|---|---|
+| M0 Bootstrap | READY | — | 0.5 session |
+| M1 Git ingestion + raw diff | TODO | M0 | 1–2 sessions |
+| M2 File renames and moves | TODO | M1 | 1 session |
+| M3 Symbol extraction (Rust) | TODO | M1 | 2 sessions |
+| M4 Symbol matching + semantic view | TODO | M2, M3 | 2–3 sessions |
+| M5 Renderer polish | TODO | M4 | 2 sessions |
+| M6 Block moves, refactor hints, more languages | TODO | M4, M5 | 3 sessions |
+| M7 GitHub PR / remote compare | TODO | M1, M4 | 2 sessions |
+| M8 Performance + parse cache | TODO | M4, M6 | 2 sessions |
+| M9 Release polish | TODO | all | 1 session |
+
+```text
+M0 ─▶ M1 ─▶ M2 ───────────────┐
+        │                     ├─▶ M4 ─▶ M5 ─▶ M6 ─┐
+        └─▶ M3 ───────────────┘      │            ├─▶ M9
+                                      └─▶ M8 ──────┘
+M1 ─▶ M7 (can run in parallel with M3/M4 once M1 is stable)
+```
+
+**Tracer bullet:** after M4, `semd` must already detect and colorfully display a Rust function
+rename across files end-to-end. Everything after that broadens coverage without changing the
+architecture.
+
+---
+
+## Global rules for every milestone
+
+1. **Branch:** `milestone/mN-short-name`. One milestone per branch/PR.
+2. **Tests first:** add a failing fixture or unit test before implementation. A test that passes
+   immediately is not testing the new behavior.
+3. **Contracts:** the public types in `docs/ARCHITECTURE.md` §5 and the CLI flags in
+   `docs/CLI.md` are frozen for the milestone. Changes require a docs update in the same PR.
+4. **No silent scope:** if a task is larger than estimated, split it into `Mx.1` here and stop.
+   Do not leave the repo half-migrated.
+5. **Green gate:** `cargo xtask ci` must pass before the milestone is marked `DONE`.
+6. **Determinism:** run the acceptance command twice; diff the outputs (except paths/timestamps,
+   which must not exist). They must be byte-identical.
+7. **Fixtures are examples, not snapshots of bugs.** If behavior is undesirable, fix the code,
+   then regenerate the snapshot and review the diff.
+
+---
+
+## M0 — Bootstrap
+
+**Status:** TODO · **Depends:** none · **Estimate:** 0.5 session
+**Demo:** `cargo run -p semd-cli -- --version` prints `semd 0.1.0`; CI is green.
+
+### Deliverables
+
+- [ ] Ensure a stable Rust toolchain is available (`rustup` or `mise`); pin it in
+      `rust-toolchain.toml` and record the MSRV in `Cargo.toml`.
+- [ ] `git init` if the directory is not a repository; add `.gitignore` (`/target`, `*.snap.new`).
+- [ ] Workspace `Cargo.toml` (`resolver = "2"`) with members `crates/*` and `xtask`.
+- [ ] `rust-toolchain.toml` pinning stable + `rustfmt`, `clippy`; `rustfmt.toml`; `clippy.toml`.
+- [ ] `deny.toml` (licenses: MIT, Apache-2.0, BSD-2/3, ISC, Unicode-3.0; advisories deny).
+- [ ] Crates with placeholder `lib.rs`/`main.rs`, `#![forbid(unsafe_code)]`, module docs:
+      `semd-core`, `semd-git`, `semd-parse`, `semd-analyze`, `semd-render`, `semd-github`,
+      `semd-cli`, `semd-testkit` (`publish = false`).
+- [ ] `semd-cli`: clap derive skeleton with `--version`, `--help`, and subcommands that return
+      `"not implemented yet"` with exit 2. Binary name `semd`.
+- [ ] `xtask`: `ci`, `test`, `fixtures` (no-op until M1), `bench` (stub).
+- [ ] `.github/workflows/ci.yml`: fmt, clippy `-D warnings`, test, `cargo deny check`.
+- [ ] LICENSE-MIT + LICENSE-APACHE, README link corrections if paths change.
+- [ ] Workspace dependency table (single source of versions) as listed in ARCHITECTURE §14;
+      add dependencies only when a milestone needs them (don't pull git2/tree-sitter yet).
+
+### Acceptance
+
+```bash
+cargo run -p semd-cli -- --version        # → semd 0.1.0
+cargo run -p semd-cli -- --help           # lists diff, pr, compare, symbols
+cargo xtask ci                            # green
+cargo fmt --all --check
+```
+
+### Traps
+
+- Do not implement any diffing here. Stubs must fail cleanly (exit 2), not panic.
+- `cargo xtask` must work on a clean checkout; never rely on globally installed tools except
+  `cargo-deny` in CI.
+- Commit `Cargo.lock` (binary project).
+
+---
+
+## M1 — Git ingestion and raw diff
+
+**Status:** TODO · **Depends:** M0 · **Estimate:** 1–2 sessions
+**Demo:** `semd HEAD~1..HEAD --raw` looks like a colorized `git diff`, and `--stat` summarizes it,
+on real repositories.
+
+### Deliverables
+
+- [ ] `semd-git` public surface (keep it this small):
+      ```rust
+      pub struct Repo { /* hides git2 */ }
+      impl Repo {
+          pub fn discover(start: &Path) -> Result<Self, GitError>;
+          pub fn resolve(&self, spec: &RevSpec) -> Result<Resolved, GitError>;
+          pub fn diff(&self, req: &DiffRequest) -> Result<Vec<RawFileChange>, GitError>;
+      }
+      pub enum Target { Commit(CommitId), Index, Worktree }
+      ```
+- [ ] Revspec parser: none, `<rev>`, `<a>..<b>`, `<a>...<b>`, `--staged`, `--from/--to`.
+      Merge-base for `...`. Errors name the offending revspec.
+- [ ] Tree diff: added/modified/deleted, mode changes, submodules, path filters. Rename detection
+      **off** until M2 (use plain path matching).
+- [ ] Worktree mode: tracked modifications + untracked files (`--untracked`, default on),
+      deleted tracked files, index vs worktree distinction for `--staged`.
+- [ ] Blob reading from the ODB for commit targets, from disk for worktree; cap at
+      `max_file_bytes`, binary sniff (NUL in first 8 KiB), lossy UTF-8 with warning.
+- [ ] Line diff via `similar` with context; build `Hunk`/`DiffLine` in `semd-core`.
+- [ ] `semd-render`: raw unified renderer and stat renderer; theme plumbing with `mono` +
+      `default`; `--color`, `--width`, `--context`.
+- [ ] CLI wiring, `--mode raw|stat|json`, `--json` skeleton with `schema_version`, files, hunks.
+- [ ] `semd-testkit`: `TestRepo::{init, write, remove, commit, tag}`, fixture materializer,
+      ANSI stripper, partial-JSON assertions.
+- [ ] Fixtures: `raw/{add,modify,delete,binary,mode-change,untracked}`, `revspec/{two-dot,three-dot}`.
+
+### Acceptance
+
+```bash
+cargo test -p semd-git -p semd-render -p semd-testkit
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --theme mono --width 80
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --stat
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --json | jq -e '.schema_version == 1'
+```
+
+Expected: snapshots match `fixtures/**/stdout.txt`; binary files print the binary notice; a bad
+revspec exits 2 with `semd: error:`; running the same command twice is byte-identical.
+
+### Traps
+
+- Diff direction is base → head; line numbers are 1-based and inclusive spans.
+- CRLF: preserve for display but hunk math must not count `\r`.
+- Untracked files are **not** in `git2`'s workdir diff by default; set `include_untracked` and
+  handle read errors per file.
+- Empty files, files without trailing newline, and renames-in-waiting (deleted+added) need tests.
+- Do not shell out to `git`. Do not read the working tree for commit-to-commit diffs.
+
+---
+
+## M2 — File renames and moves
+
+**Status:** TODO · **Depends:** M1 · **Estimate:** 1 session
+**Demo:** `semd` shows `src/auth.rs → src/session.rs  moved · 98% similar` instead of a delete
+plus an add.
+
+### Deliverables
+
+- [ ] Enable `git2` `find_similar`: `renames(true)`, `copies(false)`, `rewrites(false)`,
+      `rename_threshold` from config (default 50).
+- [ ] Classify `Renamed` (basename changed), `Moved` (directory changed), `RenamedAndMoved`;
+      store similarity 0.0–1.0.
+- [ ] Fallback for worktree diffs: pair deleted/added paths with equal blob hashes.
+- [ ] `--no-renames` disables detection (plain delete + add).
+- [ ] Summary counts for file statuses; JSON adds `status`, `old`, `new`, `similarity`.
+- [ ] Fixtures: `files/{exact-rename,directory-move,rename-and-edit,duplicate-content,case-only}`.
+
+### Acceptance
+
+```bash
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --json \
+  | jq -e '.files[0].status.kind == "moved" and .files[0].status.similarity > 0.9'
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --no-renames --json \
+  | jq -e '[.files[].status.kind] | index("moved") == null'
+```
+
+Expected: each fixture produces exactly one file entry with the expected status; duplicate-content
+renames remain ambiguous rather than inventing a pairing; snapshots updated.
+
+### Traps
+
+- Call `find_similar` **before** iterating the diff; otherwise statuses are stale.
+- libgit2 similarity is 0–100; convert once at the boundary, never mix units.
+- Case-only renames on case-insensitive filesystems: classify by exact path bytes, not `Path`
+  equality after normalization.
+- Do not detect copies/rewrites in v1; they create noisy pairings in review.
+
+---
+
+## M3 — Symbol extraction (Rust)
+
+**Status:** TODO · **Depends:** M1 · **Estimate:** 2 sessions (split into M3.1/M3.2 if needed)
+**Demo:** `semd symbols HEAD --json` lists functions, structs, traits, impl methods with qualified
+names and spans.
+
+### Deliverables
+
+- [ ] `semd-parse` registry: `Language::Rust`, extension map, `LanguageSupport` table.
+- [ ] `tree-sitter` + `tree-sitter-rust` pinned; `queries/rust.scm` capturing
+      `@item @name @params @body @owner`.
+- [ ] Covered items: `function_item`, `struct_item`, `enum_item`, `trait_item`, `impl_item`
+      (methods as children; impl itself is a container, not a delta), `mod_item`, `const_item`,
+      `static_item`, `type_item`, `macro_definition`. Skip closures, local fns, macro bodies.
+- [ ] Qualified names: `foo`, `impl Parser::foo`, `mod db::foo`; stable parent/child links.
+- [ ] Spans 1-based inclusive; signature text collapsed to one line, name excluded from the hash.
+- [ ] Normalization: leaf tokens, comments dropped (docs tracked separately), `,`/`;` dropped,
+      identifiers/literals preserved for `body_exact`, erased for `shape_exact`.
+- [ ] Fingerprints: `body_exact`, `shape_exact`, `signature_exact`, `doc_exact`,
+      `FINGERPRINT_ALGO_VERSION`; MinHash (64 × 5-token shingles) for ≥ 20 tokens.
+- [ ] `semd symbols` command (unstable output) + JSON dump; `--path` filter.
+- [ ] Unit tests: every Rust construct above; comment-only edit → equal `body_exact`; rustfmt-style
+      reformat → equal `body_exact`; rename of the function → equal `body_exact`;
+      determinism across runs; span conversion.
+
+### Acceptance
+
+```bash
+cargo test -p semd-parse
+cargo run -p semd-cli -- symbols HEAD --json | jq -e '.files[] | select(.path=="src/lib.rs") | .symbols | length > 0'
+```
+
+Expected: fixture `fixtures/rust/symbol-tree/` matches `facts.json`; no symbol nested inside a
+macro body; impl methods appear once, not twice.
+
+### Traps
+
+- tree-sitter rows are 0-based; convert exactly once. `end_position` is exclusive: if
+  `end.column == 0`, the last line is `end.row - 1`.
+- Apply the top-level query and the impl-method query without double-counting (walk `impl` children
+  instead of running a second global query).
+- Grammar node names differ by version: pin the grammar and write a tiny query smoke test.
+- Rustfmt adds/removes trailing commas; dropping `,`/`;` from tokens is what makes formatting-only
+  edits invisible. Do not "improve" this later without updating tests.
+- Doc comments are `line_comment` with `outer_doc_comment_marker`; collect them, don't treat them
+  as code. A doc-only change must not create a body delta.
+
+---
+
+## M4 — Symbol matching and semantic view
+
+**Status:** TODO · **Depends:** M2, M3 · **Estimate:** 2–3 sessions
+**Demo (tracer bullet):** rename `parse_jwt` → `parse_token` and move it to another file; `semd`
+shows `✎ renamed`, `⇄ relocated`, `body unchanged`, in color, and the same facts in JSON.
+
+### Deliverables
+
+- [ ] `semd-analyze::analyze(RawDiff, &AnalysisConfig) -> ChangeSet`; parallel parsing via rayon,
+      then deterministic matching.
+- [ ] Within-file matching: same kind+name → shape/body exact → fuzzy (≥ 0.82, token ratio
+      0.6–1.67, sketch required) → residual.
+- [ ] Cross-file matching: exact body index with ambiguity guard (`duplicate_body_limit`), then
+      fuzzy (≥ 0.85, ratio 0.8–1.25); candidate cap + deterministic tie-breaks.
+- [ ] Build composable `SymbolDelta`s (name/location/signature/body/visibility/order/evidence);
+      do not collapse a rename+move into `Removed` + `Added`.
+- [ ] Location rule: path change = relocation; line shift alone does not create a relocation.
+- [ ] Body similarity from MinHash; `reformatted` semantics per ARCHITECTURE §6.5; per-delta
+      `confidence` + `evidence` in JSON.
+- [ ] Minimal semantic renderer: header, summary, file groups, symbol rows, loose hunks.
+      `--mode semantic` available; default can remain raw until M5.
+- [ ] Full JSON v1 for symbols/deltas; facts fixtures.
+- [ ] Fixtures (Rust): `rename-function`, `rename-and-move`, `move-across-files`,
+      `signature-change`, `body-edit`, `add-remove`, `formatting-only`, `no-change`, `noise/dupes`.
+
+### Acceptance
+
+```bash
+cargo test -p semd-analyze
+cargo xtask fixtures --filter rust
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --mode semantic --theme mono --width 80
+cargo run -p semd-cli -- --from <sha1> --to <sha2> --json \
+  | jq -e '.files[] | select(.old.path=="src/auth.rs") | .symbols[] | select(.name.from=="parse_jwt")'
+```
+
+Expected: fixture facts all match; formatting-only produces no body deltas (the symbol may be
+marked `reformatted` when a hunk intersects its span); duplicate getters produce no rename claims;
+two consecutive runs are identical.
+
+### Traps
+
+- Identity by name is **not** a rename. A rename requires a different name and strong body
+  evidence; a same-name function with a new body is a body change.
+- One-to-one matching: never reuse an old symbol for two new ones. Greedy is fine, but sort pairs.
+- Ambiguity guard is mandatory; without it every `get_foo` pairs with every `get_bar`.
+- Do not match a function to a struct even if bodies look alike; require equal `kind`.
+- Span-based "moved" detection is noisy: ignore pure line shifts (see ARCHITECTURE §6.5).
+- Keep `ChangeSet.files` sorted before rendering; HashMap order is a determinism bug.
+
+---
+
+## M5 — Renderer polish
+
+**Status:** TODO · **Depends:** M4 · **Estimate:** 2 sessions
+**Demo:** a diff that is pleasant to read: color roles, grouped file sections, side-by-side bodies,
+word-level highlights, correct alignment at any width, readable with `NO_COLOR`.
+
+### Deliverables
+
+- [ ] Default mode becomes `semantic`; raw remains `--raw`.
+- [ ] Themes: `default`, `github-dark`, `ansi`, `mono`; `NO_COLOR`, `TERM=dumb`,
+      `--color=always|never`; color roles exactly per ARCHITECTURE §7.2.
+- [ ] Header: base/head, merge-base, totals, file/symbol counts, legend (TTY only, `--no-legend`).
+- [ ] Grouping by status or path (`--sort`), deterministic ordering, long-list collapse
+      (`--expanded`).
+- [ ] Side-by-side for changed bodies and raw hunks; tab expansion; ANSI-aware alignment;
+      truncation with `…`; `unicode-width`.
+- [ ] Word-level diff for changed lines using `similar::TextDiff::from_words`.
+- [ ] Filters: `--only`, `--min-confidence` (never hide added/removed/raw), `--context`.
+- [ ] Warnings and skipped-analysis reasons visible, not swallowed.
+- [ ] Snapshot tests: mono at width 80 for every existing fixture, plus one ANSI snapshot per
+      color role; `NO_COLOR=1` output equals `--theme mono`.
+
+### Acceptance
+
+```bash
+cargo xtask fixtures
+NO_COLOR=1 cargo run -p semd-cli -- --from <a> --to <b> > /tmp/mono.txt
+cargo run -p semd-cli -- --from <a> --to <b> --theme mono > /tmp/explicit.txt
+diff /tmp/mono.txt /tmp/explicit.txt        # empty
+cargo run -p semd-cli -- --from <a> --to <b> --width 60
+cargo run -p semd-cli -- --from <a> --to <b> --width 200
+```
+
+Expected: no wrapping/ragged columns at 60/80/200; ANSI escape leakage absent from mono/JSON;
+snapshots reviewed and committed.
+
+### Traps
+
+- ANSI codes break naive width math; always measure the stripped string.
+- `anstream` auto-strips only when writing through it; don't bypass with `print!`.
+- Emoji/wide glyphs in source code will misalign columns without `unicode-width`.
+- JSON and stat must be unaffected by `--theme`; test it.
+- Don't add a pager; document `| less -R`. Broken pipe must exit 0.
+
+---
+
+## M6 — Block moves, refactor hints, more languages
+
+**Status:** TODO · **Depends:** M4, M5 · **Estimate:** 3 sessions (6a/6b/6c)
+**Demo:** "41 lines moved from auth.rs:80–120 to session.rs:210–250", plus Python/TS/Go rename
+detection, plus "extracted from login (72%)".
+
+### 6a — Block moves (1 session)
+
+- [ ] Gear-hash content-defined chunking over **changed lines only** (deleted vs added),
+      min 4 / max 64 / avg ≈16, BLAKE3 chunk fingerprint.
+- [ ] Match old↔new chunks globally; duplicate-fingerprint guard (> 8 occurrences = boilerplate);
+      non-overlapping, nearest unique candidate.
+- [ ] Emit `BlockMove` assigned to destination file + cross-reference on source; caps per file.
+- [ ] Fixtures: `text/block-move`, `rust/block-move-within-file`,
+      `rust/block-move-across-files`, `noise/boilerplate-move`.
+
+### 6b — Languages (1 session)
+
+- [ ] Python, TypeScript, JavaScript, Go support via registry + query + qualified names.
+- [ ] Fixtures per language: `rename-function`, `method-move`, and one construct-specific case
+      (decorator, arrow function const, Go receiver method).
+- [ ] Update `docs/ARCHITECTURE.md` language table and `docs/CLI.md` `--lang` values.
+
+### 6c — Refactor hints (1 session)
+
+- [ ] Extract/inline detection from chunk overlap (≥ 60%, unique chunks); wrapper heuristic
+      (≤ 25 body tokens, single call); advisory only.
+- [ ] `RefactorHint` in JSON + annotations in semantic view; confidence and evidence.
+- [ ] Fixtures: `rust/extract-function`, `rust/inline-function`, `rust/wrapper`,
+      `noise/coincidental-overlap`.
+- [ ] False-positive gate: `fixtures/noise/*` must produce zero hints.
+
+### Acceptance
+
+```bash
+cargo xtask fixtures
+cargo run -p semd-cli -- --from <a> --to <b> --only blocks --json | jq '.files[].block_moves'
+cargo run -p semd-cli -- --from <a> --to <b> --lang python --mode semantic
+```
+
+Expected: moved block spans are exact line ranges; no block move is reported for an unchanged
+region; every new language detects a rename and a cross-file move; hints never replace the
+underlying added/removed symbol rows.
+
+### Traps
+
+- Chunk boundaries must be computed identically on both sides, or identical blocks won't hash
+  equal. Use the same gear table and normalization.
+- Only chunk **changed** lines; chunking the whole file will report unchanged code as moved.
+- Large minified files explode chunk counts; respect size caps and duplicate guards.
+- Extract-function is not "new function exists": require overlap with **removed** lines of a
+  symbol that still exists. Otherwise every new helper becomes an extraction.
+- Language queries: qualify names by walking ancestors (class/impl/receiver), not by string
+  concatenation from the query.
+
+---
+
+## M7 — GitHub PR / remote compare
+
+**Status:** TODO · **Depends:** M1, M4 · **Estimate:** 2 sessions
+**Demo:** `semd pr owner/repo#123` in an empty directory, and offline rerun from cache.
+
+### Deliverables
+
+- [ ] `semd-github` behind default-on feature `github`; `ureq` + rustls API client.
+- [ ] Ref parsing: `owner/repo#N`, PR URL, bare `#N`/`N` with `origin`; `compare URL range`.
+- [ ] PR metadata → base/head SHAs, fork clone URL, merge-base handling.
+- [ ] Cache clone (`--filter=blob:none --no-checkout`), shallow fetch of base/head/PR refs,
+      advisory lock, `0700`, LRU prune; `--offline`.
+- [ ] Auth chain `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token`; clear 401/403/429 errors with
+      reset time; never log tokens. Private HTTPS clones use the credential helper or an
+      `http.extraHeader` argument vector, never a token in the URL.
+- [ ] Network fetch may shell out to `git` **with argument vectors**, never a shell string.
+- [ ] Tests: wiremock API, local bare repo over `file://` for clone/fetch, one `#[ignore]` smoke.
+- [ ] Docs: install/auth section, `semd pr` and `semd compare` examples.
+
+### Acceptance
+
+```bash
+cargo test -p semd-github
+cargo run -p semd-cli -- pr <owner>/<repo>#<n> --mode semantic --width 100
+cargo run -p semd-cli -- pr <owner>/<repo>#<n> --offline --json | jq -e '.schema_version == 1'
+```
+
+Expected: a public PR renders identically to a local `git diff` of the same commits; second run
+offline succeeds; private repo without token fails with exit 2 and an auth-specific message.
+
+### Traps
+
+- Fork PR heads live on the fork, not the base repo; fetch the correct URL.
+- `git fetch <sha>` may be rejected; fetch `refs/pull/N/head` and branch refs instead.
+- Never `sh -c` with URLs/tokens; pass `Command::arg`.
+- Don't checkout files; analysis uses the ODB.
+- Cache paths derive from a hash of the URL, never the raw URL (path separators, tokens).
+
+---
+
+## M8 — Performance and parse cache
+
+**Status:** TODO · **Depends:** M4, M6 · **Estimate:** 2 sessions
+**Demo:** cold/warm benchmarks in `xtask bench`, large-repo run within target budgets, memory
+bounded.
+
+### Deliverables
+
+- [ ] Parallel parse with a per-thread tree-sitter parser (`thread_local!`), stable merge order.
+- [ ] Parse cache: key `(blob_oid, language, algo_version)`, `postcard` + `zstd`,
+      `$XDG_CACHE_HOME/semd/v1/symbols/<oid>.bin.zst`, atomic writes, `--no-cache`, LRU prune
+      at 500 MiB.
+- [ ] Skip parsing identical blobs; drop source text when not needed for rendering.
+- [ ] Bench harness: synthetic repo generator (100/1k/5k files), criterion group, report table.
+- [ ] Enforce targets from ARCHITECTURE §11 as a soft gate; document measured numbers in README.
+- [ ] Cache correctness tests: stale algorithm version, corrupt file, concurrent writers.
+- [ ] `--jobs N`; honor `RAYON_NUM_THREADS`.
+
+### Acceptance
+
+```bash
+cargo xtask bench                       # prints cold/warm table
+cargo xtask ci
+# determinism under parallelism:
+for i in 1 2 3; do cargo run -p semd-cli -- --from <a> --to <b> --json | sha256sum; done
+```
+
+Expected: three identical hashes; warm run ≥ 2× faster on a 500-file diff; no allocation blowups
+on a 2k-file fixture; cache disabled and enabled produce identical JSON.
+
+### Traps
+
+- Cache keys must include the fingerprint/normalization version; otherwise stale results after
+  an algorithm change.
+- Parallel results must be sorted before matching; do not let scheduler order affect tie-breaks.
+- Do not cache the line diff or rendered output; they are cheap relative to parsing and change
+  with render options.
+- Evicting the cache while another process reads it: write temp + atomic rename, tolerate missing.
+
+---
+
+## M9 — Release polish
+
+**Status:** TODO · **Depends:** all · **Estimate:** 1 session
+**Demo:** downloadable static binaries, shell completions, man page, README with a real demo,
+tag `v0.1.0`.
+
+### Deliverables
+
+- [ ] Config discovery + merge implemented and documented (repo/user/CLI).
+- [ ] `semd completions <shell>` and a generated man page (`clap_mangen`).
+- [ ] `cargo-dist` (or equivalent) release workflow: Linux x86_64/aarch64, macOS, Windows.
+- [ ] README: install, 30-second demo (GIF or asciinema), supported languages, limitations.
+- [ ] CHANGELOG.md, version 0.1.0, `cargo deny` clean, license files verified.
+- [ ] `cargo publish --dry-run` for publishable crates (or document "binary-only release").
+- [ ] Final performance numbers and known-limitations section.
+- [ ] Roadmap status board fully updated; post-v1 backlog split into issues.
+
+### Acceptance
+
+```bash
+cargo xtask ci
+cargo xtask dist                         # artifacts + checksums
+./target/distrib/semd --version
+semd completions bash > /tmp/semd.bash && bash -n /tmp/semd.bash
+semd --help | grep -q 'semantic diff'
+```
+
+Expected: fresh install from the release artifact runs all README examples; no debug output; no
+reference to unimplemented flags.
+
+---
+
+## Post-v1 backlog (do not start)
+
+Ordered by expected value:
+
+1. `--precise` type-aware mode via rust-analyzer (call graph, reference counts, true moves).
+2. Copy detection (duplicated functions) as opt-in.
+3. `semd log` / `--since` symbol churn over a commit range.
+4. Markdown renderer for PR comments; SARIF for CI.
+5. Syntax highlighting in side-by-side.
+6. Watch mode and TUI (`semd tui`).
+7. `semd explain <symbol>` history.
+8. Semantic merge conflict explanation.
+9. More languages: Java, C#, C/C++, Ruby, PHP, Kotlin, Swift.
+10. Windows console polish (VT processing, width).
+
+## Release checklist (v0.1.0)
+
+- [ ] All milestone checkboxes ticked; status board says `DONE`.
+- [ ] `cargo xtask ci` and `cargo deny check` green on a clean clone.
+- [ ] Fixture matrix covers every supported language and every delta kind.
+- [ ] JSON schema documented and validated against `jq` examples.
+- [ ] No `TODO`/`FIXME`/`dbg!`/`println!` in library crates.
+- [ ] Determinism test run 3× on the same input.
+- [ ] Bench numbers recorded in README.
+- [ ] Tag signed; release notes list limitations honestly.

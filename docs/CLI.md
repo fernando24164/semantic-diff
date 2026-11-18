@@ -1,0 +1,397 @@
+# CLI CONTRACT
+
+This is the user-facing contract for `semd` v0.1. Flags may be added, but existing flag names
+and semantics are stable within 0.x. JSON changes are additive only (ADR-0004).
+
+Binary: `semd` (package `semd-cli`).
+
+---
+
+## 1. Synopsis
+
+```text
+semd [OPTIONS] [REVSPEC] [-- <PATH>...]
+semd diff [OPTIONS] [REVSPEC] [-- <PATH>...]
+semd pr [OPTIONS] <REF>
+semd compare [OPTIONS] <REPO_URL> <RANGE>
+semd symbols [OPTIONS] [REVSPEC] [-- <PATH>...]
+semd completions <SHELL>
+```
+
+`semd` with no subcommand is the diff command (delta-style UX). If the first token is not a
+known subcommand or flag, it is treated as `REVSPEC`.
+
+---
+
+## 2. Revision forms (`semd`, `semd diff`)
+
+| Invocation | Base | Head |
+|---|---|---|
+| `semd` | `HEAD` | working tree + index (includes untracked) |
+| `semd --staged` | `HEAD` | index |
+| `semd <rev>` | `<rev>` | working tree |
+| `semd <a>..<b>` | `<a>` | `<b>` |
+| `semd <a>...<b>` | merge-base(`<a>`,`<b>`) | `<b>` |
+| `semd --from <a> --to <b>` | `<a>` | `<b>` |
+
+- `..` and `...` follow git semantics. `...` is the review-friendly form.
+- `--staged` cannot be combined with `--from/--to` or a range.
+- `-- -- <path>` filters to paths; directories and globs accepted (git pathspec rules).
+- `--untracked` (default on for whole-tree mode) includes untracked files; `--no-untracked`
+  restricts to tracked files.
+
+---
+
+## 3. Diff options
+
+### Output mode
+
+| Flag | Effect |
+|---|---|
+| `--mode <semantic\|raw\|stat\|json>` | Select renderer. Default `semantic`. |
+| `--raw` | Shorthand for `--mode raw` (unified diff). |
+| `--stat` | Shorthand for `--mode stat`. |
+| `--json` | Shorthand for `--mode json`; pretty-printed. |
+| `--json-compact` | JSON on one line. Implies `--mode json`. |
+| `--side-by-side` | Two-column body/hunk view (semantic or raw mode). |
+| `--expanded` | Do not collapse long symbol lists. |
+| `--no-legend` | Hide the symbol legend in the header. |
+
+### Analysis
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--lang <LIST>` | all | Comma list: `rust,python,typescript,javascript,go`. Files not in the list are shown raw. |
+| `--min-confidence <0.0-1.0>` | `0.0` | Hide inferred rename/move/refactor rows below this confidence. Raw and added/removed rows are never hidden. |
+| `--only <LIST>` | all | Comma list of delta kinds: `added,removed,renamed,relocated,signature,body,blocks,refactors`. |
+| `--no-renames` | off | Disable file rename/move detection (git `--no-renames`). |
+| `--no-symbols` | off | Skip parsing/semantic analysis; equivalent to a delta-like raw diff + file statuses. |
+
+### Rendering
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--color <auto\|always\|never>` | `auto` | `auto` = color when stdout is a TTY and `NO_COLOR` is unset. |
+| `--theme <default\|github-dark\|ansi\|mono>` | `default` | Palette. `mono` is ASCII-tag output for snapshots/logs. |
+| `--width <N>` | terminal or 100 | Clamp 60–200. |
+| `--context <N>` | `3` | Context lines for raw/loose hunks. |
+| `--sort <status\|path>` | `status` | File grouping order. |
+| `--legend` | auto (TTY) | Force the legend. |
+
+### Runtime
+
+| Flag | Default | Effect |
+|---|---|---|
+| `--config <PATH>` | discovered | Explicit config file. |
+| `--no-config` | off | Ignore all config files. |
+| `--cache-dir <PATH>` | `$XDG_CACHE_HOME/semd` | Cache location. |
+| `--no-cache` | off | Disable parse cache (M8+). |
+| `--jobs <N>` | logical CPUs | Parallelism for parsing. |
+| `--exit-code` | off | Exit 1 when any change is present. |
+| `-q, --quiet` | off | Suppress warnings on stderr. |
+| `-v, --verbose` | off | Repeatable; diagnostics to stderr (`-vv` = debug). |
+
+### Examples
+
+```bash
+semd                                  # like git diff, but semantic
+semd --staged                         # review staged changes before commit
+semd main...feature                   # PR-style review (merge-base)
+semd HEAD~3..HEAD -- src/             # only a subtree
+semd main...feature --json | jq .summary
+semd main...feature --only renamed,relocated --min-confidence 0.85
+semd --theme mono --width 80 > review.txt
+```
+
+---
+
+## 4. `semd pr` and `semd compare` (M7)
+
+```text
+semd pr [OPTIONS] <REF>
+semd pr [OPTIONS] <OWNER>/<REPO>#<NUMBER>
+semd pr [OPTIONS] <PR_URL>
+semd pr [OPTIONS] <NUMBER>              # current repo's origin
+semd compare [OPTIONS] <REPO_URL> <BASE>..<HEAD>
+semd compare [OPTIONS] <REPO_URL> <BASE>...<HEAD>
+```
+
+All diff/output flags apply. Extra flags:
+
+| Flag | Effect |
+|---|---|
+| `--repo <PATH>` | Cache clone location override (default hashed cache dir). |
+| `--offline` | Use cache only; never touch the network. |
+| `--keep` | Do not prune the cache clone after success (debug). |
+| `--redact` | Omit token-bearing URLs from errors. |
+
+Behaviour:
+
+- PR metadata comes from the GitHub REST API; analysis runs on the two commits locally.
+- Public repos work anonymously within rate limits. Private repos need `GITHUB_TOKEN`/`GH_TOKEN`
+  or a logged-in `gh`.
+- Fork PRs fetch the head from the fork's clone URL.
+- Exit 0 on success (diff or no diff); 1 only with `--exit-code`; 2 on auth/network/API errors.
+- Never writes to the target repo; the cache is `0700`.
+
+Examples:
+
+```bash
+semd pr rust-lang/rust#123456
+semd pr https://github.com/owner/repo/pull/42 --json
+semd compare https://github.com/owner/repo v1.0.0...main
+```
+
+---
+
+## 5. `semd symbols` (debug, unstable)
+
+Dumps the extracted symbol tree for one revision. Intended for tests and troubleshooting; output
+format is **not** stable. Shape (M3+):
+
+```json
+{ "rev": "HEAD", "files": [ { "path": "src/auth.rs", "language": "rust", "symbols": [ ... ] } ] }
+```
+
+```bash
+semd symbols HEAD --json | jq '.files[0].symbols'
+semd symbols main --path src/auth.rs
+```
+
+---
+
+## 6. Output modes
+
+### 6.1 Semantic (default)
+
+Header + grouped file sections + symbol rows + block moves + loose hunks + warnings.
+Legend (TTY only):
+
+```text
+  +  added      −  removed     ✎  renamed      ⇄  moved
+  ~  body       λ  signature   ≈  reformatted  ⤴  extracted    ⤵  inlined
+```
+
+Rows are suppressed by `--only` and `--min-confidence`; the header always reports full totals so
+filters cannot hide the fact that something changed.
+
+### 6.2 Raw
+
+Unified diff with colors, `--context` lines, file headers showing status (`added`, `moved from
+…`, `renamed from …`). Equivalent information to `git diff -M`, with our rendering. Binary files
+print `Binary files a/x and b/y differ`.
+
+### 6.3 Stat
+
+```text
+ 5 files changed, 212 insertions(+), 67 deletions(-)
+ 1 file moved, 1 added, 3 modified
+ 3 symbols relocated, 2 renamed, 1 signature change, 4 body edits
+```
+
+### 6.4 JSON
+
+See §7. No ANSI, no terminal-width dependence. Paths are repo-relative with `/` separators.
+
+---
+
+## 7. JSON schema (v1)
+
+Top-level object. Field order is stable because it follows struct order; consumers must not rely
+on it. Unknown fields must be ignored. Breaking changes bump `schema_version`.
+
+```json
+{
+  "schema_version": 1,
+  "base": {
+    "spec": "main",
+    "commit": "4f2a1c9d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f",
+    "label": "main (merge-base)"
+  },
+  "head": {
+    "spec": "feature",
+    "commit": "9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b",
+    "label": "feature"
+  },
+  "summary": {
+    "files_changed": 5,
+    "files": { "added": 1, "deleted": 0, "modified": 3, "moved": 1, "renamed": 0 },
+    "symbols": {
+      "added": 2, "removed": 1, "renamed": 2, "relocated": 3,
+      "signature_changed": 1, "body_changed": 4, "reformatted": 1
+    },
+    "lines_added": 212,
+    "lines_removed": 67,
+    "block_moves": 1
+  },
+  "files": [
+    {
+      "old": {
+        "path": "src/auth.rs",
+        "blob": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+        "byte_len": 4210,
+        "line_count": 180
+      },
+      "new": {
+        "path": "src/session.rs",
+        "blob": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+        "byte_len": 4302,
+        "line_count": 184
+      },
+      "status": { "kind": "moved", "similarity": 0.98 },
+      "language": "rust",
+      "analysis": { "state": "analyzed" },
+      "hunks": [
+        {
+          "old_start": 10, "old_lines": 12,
+          "new_start": 28, "new_lines": 12,
+          "lines": [
+            { "kind": "context", "old_lineno": 10, "new_lineno": 28, "text": "use crate::db;" }
+          ]
+        }
+      ],
+      "symbols": [
+        {
+          "old": 3,
+          "new": 5,
+          "name": { "from": "parse_jwt", "to": "parse_token" },
+          "location": {
+            "from_path": "src/auth.rs", "to_path": "src/session.rs",
+            "from_span": { "start": 12, "end": 44 },
+            "to_span": { "start": 31, "end": 63 }
+          },
+          "signature": null,
+          "body": null,
+          "visibility": null,
+          "order": null,
+          "reformatted": false,
+          "refactor": [],
+          "confidence": 1.0,
+          "evidence": ["exact_body"]
+        }
+      ],
+      "block_moves": [
+        {
+          "from": { "path": "src/auth.rs", "span": { "start": 80, "end": 120 } },
+          "to": { "path": "src/session.rs", "span": { "start": 210, "end": 250 } },
+          "lines": 41,
+          "confidence": 1.0
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "warnings": []
+}
+```
+
+Notes:
+
+- `status.kind` ∈ `added | deleted | modified | renamed | moved | renamed_and_moved`.
+- `status.similarity` is present for `renamed*`/`moved` only.
+- `analysis.state` ∈ `analyzed | skipped | failed`; `skipped` and `failed` carry `reason` or
+  `message`.
+- `symbols[].old/new` are local symbol IDs within that file side (`null` for added/removed).
+  IDs are stable for a given input but not meaningful across runs.
+- `body.similarity` is `0.0–1.0`. `reformatted: true` means the raw diff touched the symbol's
+  span (layout/comments) but no token-level semantic delta was found.
+- `confidence` is `1.0` for exact-body matches and the estimated Jaccard for fuzzy matches;
+  never a fabricated "pretty" number.
+- `evidence` is an array; unit variants serialize as strings (`"exact_body"`), parameterized ones
+  as single-key objects (`{"fuzzy":{"similarity":0.91}}`).
+- Similarity/confidence floats are rounded to 3 decimals.
+- `warnings[]` entries: `{ "code": "...", "path": "...", "message": "..." }`; `path` nullable.
+- `--json` is pretty; `--json-compact` is a single line. Both are UTF-8 without BOM.
+- `--only` and `--min-confidence` filter the detail arrays (`files[].symbols`,
+  `files[].block_moves`) in JSON exactly as they filter rows in human output. `summary` always
+  reports full totals, so a filter can never make a change invisible to a machine consumer.
+
+Stability policy: adding fields/variants is allowed in a minor release. Renaming/removing fields,
+changing types, or changing semantics requires `schema_version` + 1 and a deprecation note.
+
+---
+
+## 8. Configuration
+
+Discovery order (first existing wins per layer; layers merge):
+
+1. `--config <PATH>` (exclusive if given, still merged with CLI flags)
+2. `<repo-root>/semd.toml`
+3. `$XDG_CONFIG_HOME/semd/config.toml` (or `~/.config/semd/config.toml`)
+4. built-in defaults
+
+Precedence: CLI > repo > user > defaults. `--no-config` skips 2–3.
+
+```toml
+# semd.toml
+[analysis]
+min_similarity = 0.82              # within-file fuzzy match threshold
+cross_file_min_similarity = 0.85
+rename_threshold = 50              # git file rename similarity (0-100)
+duplicate_body_limit = 2           # identical bodies above this are ambiguous
+chunk_min_lines = 4
+max_file_bytes = 2_097_152
+languages = ["rust", "python", "typescript", "javascript", "go"]
+
+[render]
+theme = "default"
+width = "auto"
+context = 3
+sort = "status"
+legend = "auto"
+
+[ignore]
+paths = ["vendor/**", "**/*.min.js", "**/generated/**", "**/snapshots/**"]
+
+[github]
+# Token is never read from config; use GITHUB_TOKEN / GH_TOKEN / `gh auth login`.
+api_base = "https://api.github.com"
+cache = "auto"
+```
+
+Unknown keys are an error (typo protection). Invalid values are a usage error (exit 2). The full
+set of analysis keys is defined by `AnalysisConfig` in `ARCHITECTURE.md` §5.5; keys omitted above
+use the documented defaults.
+`ignore.paths` removes files from the diff entirely only with `--filter-ignored` (post-v1);
+for v1 it disables semantic analysis but keeps them in raw output. This is deliberate: silently
+hiding changed files is dangerous in review.
+
+---
+
+## 9. Environment variables
+
+| Variable | Effect |
+|---|---|
+| `NO_COLOR` | Disable color (unless `--color=always`). |
+| `CLICOLOR_FORCE=1` | Force color when piped. |
+| `TERM=dumb` | Mono output. |
+| `SEMD_CONFIG` | Config path (lower precedence than `--config`). |
+| `SEMD_CACHE_DIR` | Cache root override. |
+| `SEMD_THEME` | Default theme override. |
+| `GITHUB_TOKEN`, `GH_TOKEN` | GitHub API auth. |
+| `RUST_LOG` | `tracing` filter (stderr only). |
+
+---
+
+## 10. Exit codes and errors
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Changes found and `--exit-code` was passed |
+| 2 | Usage/config/repository/network error |
+
+- Errors go to stderr as `semd: error: <message>`; unknown flags print a clap usage hint.
+- A single file failing analysis is a warning, not an error; the exit code stays 0.
+- `--quiet` suppresses warnings, never errors.
+- Broken pipe (`| head`) exits 0 silently, matching standard CLI behavior.
+
+---
+
+## 11. Compatibility promises
+
+- `semd` binary name, subcommand names, and documented flags: stable.
+- Human output: **not** stable; parse JSON instead.
+- JSON: additive within `schema_version = 1`.
+- Config keys: additive; unknown keys error (so add keys in minor releases with defaults).
+- `semd symbols` output: explicitly unstable.
