@@ -12,8 +12,8 @@ whose dependencies are complete and whose status is not `DONE`.
 
 | Milestone | Status | Depends on | Estimate |
 |---|---|---|---|
-| M0 Bootstrap | READY | — | 0.5 session |
-| M1 Git ingestion + raw diff | TODO | M0 | 1–2 sessions |
+| M0 Bootstrap | DONE | — | 0.5 session |
+| M1 Git ingestion + raw diff | DONE | M0 | 1–2 sessions |
 | M2 File renames and moves | TODO | M1 | 1 session |
 | M3 Symbol extraction (Rust) | TODO | M1 | 2 sessions |
 | M4 Symbol matching + semantic view | TODO | M2, M3 | 2–3 sessions |
@@ -56,26 +56,26 @@ architecture.
 
 ## M0 — Bootstrap
 
-**Status:** TODO · **Depends:** none · **Estimate:** 0.5 session
+**Status:** DONE (shipped in `feat/git-ingestion` alongside M1) · **Depends:** none · **Estimate:** 0.5 session
 **Demo:** `cargo run -p semd-cli -- --version` prints `semd 0.1.0`; CI is green.
 
 ### Deliverables
 
-- [ ] Ensure a stable Rust toolchain is available (`rustup` or `mise`); pin it in
+- [x] Ensure a stable Rust toolchain is available (`rustup` or `mise`); pin it in
       `rust-toolchain.toml` and record the MSRV in `Cargo.toml`.
-- [ ] `git init` if the directory is not a repository; add `.gitignore` (`/target`, `*.snap.new`).
-- [ ] Workspace `Cargo.toml` (`resolver = "2"`) with members `crates/*` and `xtask`.
-- [ ] `rust-toolchain.toml` pinning stable + `rustfmt`, `clippy`; `rustfmt.toml`; `clippy.toml`.
-- [ ] `deny.toml` (licenses: MIT, Apache-2.0, BSD-2/3, ISC, Unicode-3.0; advisories deny).
-- [ ] Crates with placeholder `lib.rs`/`main.rs`, `#![forbid(unsafe_code)]`, module docs:
+- [x] `git init` if the directory is not a repository; add `.gitignore` (`/target`, `*.snap.new`).
+- [x] Workspace `Cargo.toml` (`resolver = "2"`) with members `crates/*` and `xtask`.
+- [x] `rust-toolchain.toml` pinning stable + `rustfmt`, `clippy`; `rustfmt.toml`; `clippy.toml`.
+- [x] `deny.toml` (licenses: MIT, Apache-2.0, BSD-2/3, ISC, Unicode-3.0; advisories deny).
+- [x] Crates with placeholder `lib.rs`/`main.rs`, `#![forbid(unsafe_code)]`, module docs:
       `semd-core`, `semd-git`, `semd-parse`, `semd-analyze`, `semd-render`, `semd-github`,
       `semd-cli`, `semd-testkit` (`publish = false`).
-- [ ] `semd-cli`: clap derive skeleton with `--version`, `--help`, and subcommands that return
+- [x] `semd-cli`: clap derive skeleton with `--version`, `--help`, and subcommands that return
       `"not implemented yet"` with exit 2. Binary name `semd`.
-- [ ] `xtask`: `ci`, `test`, `fixtures` (no-op until M1), `bench` (stub).
-- [ ] `.github/workflows/ci.yml`: fmt, clippy `-D warnings`, test, `cargo deny check`.
-- [ ] LICENSE-MIT + LICENSE-APACHE, README link corrections if paths change.
-- [ ] Workspace dependency table (single source of versions) as listed in ARCHITECTURE §14;
+- [x] `xtask`: `ci`, `test`, `fixtures` (no-op until M1), `bench` (stub).
+- [x] `.github/workflows/ci.yml`: fmt, clippy `-D warnings`, test, `cargo deny check`.
+- [x] LICENSE-MIT + LICENSE-APACHE, README link corrections if paths change.
+- [x] Workspace dependency table (single source of versions) as listed in ARCHITECTURE §14;
       add dependencies only when a milestone needs them (don't pull git2/tree-sitter yet).
 
 ### Acceptance
@@ -98,13 +98,13 @@ cargo fmt --all --check
 
 ## M1 — Git ingestion and raw diff
 
-**Status:** TODO · **Depends:** M0 · **Estimate:** 1–2 sessions
+**Status:** DONE (`feat/git-ingestion`) · **Depends:** M0 · **Estimate:** 1–2 sessions
 **Demo:** `semd HEAD~1..HEAD --raw` looks like a colorized `git diff`, and `--stat` summarizes it,
 on real repositories.
 
 ### Deliverables
 
-- [ ] `semd-git` public surface (keep it this small):
+- [x] `semd-git` public surface (keep it this small):
       ```rust
       pub struct Repo { /* hides git2 */ }
       impl Repo {
@@ -114,21 +114,21 @@ on real repositories.
       }
       pub enum Target { Commit(CommitId), Index, Worktree }
       ```
-- [ ] Revspec parser: none, `<rev>`, `<a>..<b>`, `<a>...<b>`, `--staged`, `--from/--to`.
+- [x] Revspec parser: none, `<rev>`, `<a>..<b>`, `<a>...<b>`, `--staged`, `--from/--to`.
       Merge-base for `...`. Errors name the offending revspec.
-- [ ] Tree diff: added/modified/deleted, mode changes, submodules, path filters. Rename detection
+- [x] Tree diff: added/modified/deleted, mode changes, submodules, path filters. Rename detection
       **off** until M2 (use plain path matching).
-- [ ] Worktree mode: tracked modifications + untracked files (`--untracked`, default on),
+- [x] Worktree mode: tracked modifications + untracked files (`--untracked`, default on),
       deleted tracked files, index vs worktree distinction for `--staged`.
-- [ ] Blob reading from the ODB for commit targets, from disk for worktree; cap at
+- [x] Blob reading from the ODB for commit targets, from disk for worktree; cap at
       `max_file_bytes`, binary sniff (NUL in first 8 KiB), lossy UTF-8 with warning.
-- [ ] Line diff via `similar` with context; build `Hunk`/`DiffLine` in `semd-core`.
-- [ ] `semd-render`: raw unified renderer and stat renderer; theme plumbing with `mono` +
+- [x] Line diff via `similar` with context; build `Hunk`/`DiffLine` in `semd-core`.
+- [x] `semd-render`: raw unified renderer and stat renderer; theme plumbing with `mono` +
       `default`; `--color`, `--width`, `--context`.
-- [ ] CLI wiring, `--mode raw|stat|json`, `--json` skeleton with `schema_version`, files, hunks.
-- [ ] `semd-testkit`: `TestRepo::{init, write, remove, commit, tag}`, fixture materializer,
+- [x] CLI wiring, `--mode raw|stat|json`, `--json` skeleton with `schema_version`, files, hunks.
+- [x] `semd-testkit`: `TestRepo::{init, write, remove, commit, tag}`, fixture materializer,
       ANSI stripper, partial-JSON assertions.
-- [ ] Fixtures: `raw/{add,modify,delete,binary,mode-change,untracked}`, `revspec/{two-dot,three-dot}`.
+- [x] Fixtures: `raw/{add,modify,delete,binary,mode-change,untracked}`, `revspec/{two-dot,three-dot}`.
 
 ### Acceptance
 
@@ -141,6 +141,16 @@ cargo run -p semd-cli -- --from <sha1> --to <sha2> --json | jq -e '.schema_versi
 
 Expected: snapshots match `fixtures/**/stdout.txt`; binary files print the binary notice; a bad
 revspec exits 2 with `semd: error:`; running the same command twice is byte-identical.
+
+**Completion notes (M1, `feat/git-ingestion`):**
+- Branch is `feat/git-ingestion` (human request) instead of `milestone/m1-*`.
+- `revspec/{two-dot,three-dot}` need 3+ commits, so they live as integration tests
+  (`crates/semd-git/tests/revspec.rs`) rather than `old/`+`new/` fixtures; see
+  `fixtures/revspec/README.md`.
+- CRLF verified: `\r` preserved in `DiffLine.text`, hunk spans count lines only.
+- Default `--mode` is `raw`; the roadmap flips the default to `semantic` in M5.
+- New dev-dependency `predicates` (companion of `assert_cmd` for CLI tests); recorded in
+  `docs/ARCHITECTURE.md` §14.
 
 ### Traps
 
