@@ -1,0 +1,8 @@
+---
+source: crates/semd-render/tests/render.rs
+expression: "render(RenderMode::Stat, Theme::Mono, false)"
+---
+3 files changed, 2 insertions(+), 1 deletions(-)
+src/main.rs | 1 +1, -1 +-
+README.md | 1 +1, -0 +
+img.bin | 0

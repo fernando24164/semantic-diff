@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
+similar = "2"
+clap = { version = "4", features = ["derive"] }
+anstream = "0.6"
+unicode-width = "0.2"
+terminal_size = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tempfile = "3"
+insta = "1"
+assert_cmd = "2"
+predicates = "3"

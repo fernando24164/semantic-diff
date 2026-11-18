@@ -1,0 +1,2 @@
+diff --git a/img.bin b/img.bin
+Binary files a/img.bin and b/img.bin differ

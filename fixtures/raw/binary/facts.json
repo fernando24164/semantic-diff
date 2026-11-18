@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "new": { "path": "img.bin" },
+      "analysis": { "state": "skipped", "reason": "binary" },
+      "hunks": []
+    }
+  ]
+}

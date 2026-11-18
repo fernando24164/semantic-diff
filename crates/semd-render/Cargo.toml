@@ -1,0 +1,15 @@
+[package]
+name = "semd-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+semd-core = { path = "../semd-core" }
+serde_json.workspace = true
+unicode-width.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+insta.workspace = true

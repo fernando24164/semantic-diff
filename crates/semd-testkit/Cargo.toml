@@ -1,0 +1,12 @@
+[package]
+name = "semd-testkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+git2.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true

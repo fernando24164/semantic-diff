@@ -1,0 +1,10 @@
+{
+  "summary": { "lines_added": 1, "lines_removed": 1 },
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "new": { "path": "main.rs" },
+      "hunks": [{ "old_start": 1, "new_start": 1 }]
+    }
+  ]
+}
