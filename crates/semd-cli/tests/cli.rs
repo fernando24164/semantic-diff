@@ -1,0 +1,138 @@
+//! CLI integration: exit codes, stderr contract, JSON validity, determinism.
+
+use assert_cmd::Command;
+use semd_testkit::TestRepo;
+
+fn test_repo() -> (TestRepo, String, String) {
+    let t = TestRepo::init();
+    t.write("a.txt", "one\ntwo\nthree\n");
+    let base = t.commit("base");
+    t.write("a.txt", "one\nTWO\nthree\n");
+    let head = t.commit("head");
+    (t, base, head)
+}
+
+fn semd() -> Command {
+    Command::cargo_bin("semd").unwrap()
+}
+
+#[test]
+fn version_reports_semver() {
+    semd()
+        .arg("--version")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("semd 0.1.0"));
+}
+
+#[test]
+fn help_lists_subcommands() {
+    let out = semd()
+        .arg("--help")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    for sub in ["diff", "pr", "compare", "symbols"] {
+        assert!(text.contains(sub), "--help should list {sub}:\n{text}");
+    }
+}
+
+#[test]
+fn bad_revspec_exits_2_with_error_prefix() {
+    let (t, _, _) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["no-such-ref-xyz"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("semd: error:"))
+        .stderr(predicates::str::contains("no-such-ref-xyz"));
+}
+
+#[test]
+fn outside_a_repo_exits_2() {
+    let dir = tempfile::tempdir().unwrap();
+    semd()
+        .current_dir(dir.path())
+        .arg("--raw")
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("not a git repository"));
+}
+
+#[test]
+fn json_mode_reports_schema_version_1() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["schema_version"], 1);
+    assert_eq!(value["files"][0]["status"]["kind"], "modified");
+}
+
+#[test]
+fn stat_and_raw_succeed() {
+    let (t, base, head) = test_repo();
+    for mode in ["--stat", "--raw"] {
+        semd()
+            .current_dir(t.path())
+            .args(["--from", &base, "--to", &head, mode])
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn staged_and_from_conflict() {
+    let (t, _, _) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["--staged", "--from", "a", "--to", "b"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("semd: error:"));
+}
+
+#[test]
+fn unimplemented_subcommands_fail_cleanly() {
+    let (t, _, _) = test_repo();
+    for args in [
+        vec!["pr", "owner/repo#1"],
+        vec!["compare", "https://example.com/r.git", "a..b"],
+        vec!["symbols"],
+    ] {
+        semd()
+            .current_dir(t.path())
+            .args(&args)
+            .assert()
+            .code(2)
+            .stderr(predicates::str::contains("not implemented until"));
+    }
+}
+
+#[test]
+fn same_command_twice_is_byte_identical() {
+    let (t, base, head) = test_repo();
+    let run = || {
+        semd()
+            .current_dir(t.path())
+            .args([
+                "--from", &base, "--to", &head, "--theme", "mono", "--width", "80",
+            ])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone()
+    };
+    assert_eq!(run(), run());
+}

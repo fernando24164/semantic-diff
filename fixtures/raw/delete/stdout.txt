@@ -1,0 +1,5 @@
+diff --git a/gone.txt /dev/null
+--- a/gone.txt
++++ /dev/null
+@@ -1,1 +1,0 @@
+-you will not see me again

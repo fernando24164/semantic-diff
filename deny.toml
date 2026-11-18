@@ -1,0 +1,36 @@
+# cargo-deny configuration for semd.
+#
+# Allowed licenses: MIT, Apache-2.0, BSD-2/3-Clause, ISC, Unicode-3.0.
+# Note: `git2` links libgit2, which is GPL-2.0 **with a linking exception**
+# (see docs/ADR/0001-git-backend.md). The `git2`/`libgit2-sys` crates themselves
+# are licensed MIT/Apache-2.0, so no exception entry is needed here; the
+# exception is recorded in docs/ARCHITECTURE.md §14.
+
+[advisories]
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+unmaintained = "warn"
+unsound = "deny"
+
+[licenses]
+unlicensed = "deny"
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.8
+exceptions = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = []

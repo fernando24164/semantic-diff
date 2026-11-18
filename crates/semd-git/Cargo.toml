@@ -1,0 +1,16 @@
+[package]
+name = "semd-git"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+semd-core = { path = "../semd-core" }
+git2.workspace = true
+similar.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+semd-testkit = { path = "../semd-testkit" }
+tempfile.workspace = true

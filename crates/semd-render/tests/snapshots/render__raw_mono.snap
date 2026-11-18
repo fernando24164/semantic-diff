@@ -1,0 +1,19 @@
+---
+source: crates/semd-render/tests/render.rs
+expression: "render(RenderMode::Raw, Theme::Mono, false)"
+---
+diff --git a/src/main.rs b/src/main.rs
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,4 +1,4 @@
+ fn main() {
+-    old_call();
++    new_call();
+ }
+diff --git /dev/null b/README.md
+--- /dev/null
++++ b/README.md
+@@ -1,0 +1,1 @@
++hello
+diff --git a/img.bin b/img.bin
+Binary files a/img.bin and b/img.bin differ

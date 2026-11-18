@@ -1,0 +1,27 @@
+[package]
+name = "semd-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "semd"
+path = "src/main.rs"
+
+[dependencies]
+semd-core = { path = "../semd-core" }
+semd-git = { path = "../semd-git" }
+semd-render = { path = "../semd-render" }
+clap.workspace = true
+anstream.workspace = true
+terminal_size.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+semd-testkit = { path = "../semd-testkit" }
+assert_cmd.workspace = true
+predicates.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true

@@ -976,7 +976,7 @@ license check, and an entry here.
 | `postcard` + `zstd` | Compact parse cache (M8) | `bincode`, `redb` | MIT/Apache-2.0 |
 | `fd-lock` | Advisory locks for clone/parse cache | `fs2`, lock-by-create | MIT/Apache-2.0 |
 | `tracing` + subscriber | Diagnostics on stderr | `log` | MIT |
-| `insta`, `assert_cmd`, `tempfile`, `wiremock`, `criterion`, `clap_mangen`, `xshell` | Test/dev tooling | — | MIT/Apache-2.0 |
+| `insta`, `assert_cmd`, `predicates`, `tempfile`, `wiremock`, `criterion`, `clap_mangen`, `xshell` | Test/dev tooling | — | MIT/Apache-2.0 |
 | `cargo-deny` (CI tool) | License/advisory gate | manual | MIT/Apache-2.0 |
 
 `unsafe` is forbidden in workspace crates (`#![forbid(unsafe_code)]`); FFI lives in dependencies.

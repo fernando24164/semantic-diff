@@ -1,0 +1,9 @@
+{
+  "files": [
+    {
+      "status": { "kind": "added" },
+      "new": { "path": "hello.rs" },
+      "analysis": { "state": "analyzed" }
+    }
+  ]
+}

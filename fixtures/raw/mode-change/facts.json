@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "new": { "path": "run.sh" },
+      "analysis": { "state": "analyzed" },
+      "hunks": []
+    }
+  ]
+}

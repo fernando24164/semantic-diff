@@ -1,0 +1,8 @@
+{
+  "files": [
+    {
+      "status": { "kind": "deleted" },
+      "old": { "path": "gone.txt" }
+    }
+  ]
+}
