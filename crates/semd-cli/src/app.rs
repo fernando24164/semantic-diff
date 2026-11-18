@@ -56,6 +56,8 @@ fn run_diff(args: DiffArgs) -> i32 {
     let mut req = DiffRequest::new(resolved.base.clone(), resolved.head.clone());
     req.paths = args.paths.clone();
     req.include_untracked = !args.no_untracked;
+    req.renames = !args.no_renames;
+    req.rename_threshold = config.rename_threshold;
     req.max_file_bytes = config.max_file_bytes;
     req.max_total_bytes = config.max_total_bytes;
     req.context = args.context;

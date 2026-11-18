@@ -1,0 +1,6 @@
+diff --git a/Foo.txt b/foo.txt
+similarity index 100%
+rename from Foo.txt
+rename to foo.txt
+--- a/Foo.txt
++++ b/foo.txt

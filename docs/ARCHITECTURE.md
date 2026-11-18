@@ -527,7 +527,8 @@ Rules:
   - basename equal, directory differs → `Moved`
   - basename differs, directory equal → `Renamed`
   - both differ → `RenamedAndMoved`
-  - similarity comes from libgit2 as 0–100, stored as 0.0–1.0.
+  - pairing and the threshold use libgit2's internal metric; the reported
+    `similarity` is our line-Dice estimate (ADR-0005), stored as 0.0–1.0.
 
 Worktree limitation: libgit2's rename detection is reliable for index/tree diffs, less so for
 unstaged changes. If similarity is unavailable, a path pair with equal content is still matched

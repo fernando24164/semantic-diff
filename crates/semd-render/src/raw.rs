@@ -25,6 +25,15 @@ pub fn render_raw(
 fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<String> {
     let (a_side, b_side) = sides(file);
     let mut out = vec![styler.header(&format!("diff --git {a_side} {b_side}"))];
+    // Rename/move headers, git-style.
+    if let Some((old, new, sim)) = rename_of(file) {
+        out.push(format!(
+            "similarity index {}%",
+            (sim * 100.0).round() as u32
+        ));
+        out.push(format!("rename from {old}"));
+        out.push(format!("rename to {new}"));
+    }
 
     // Binary files: git-style notice, no hunks.
     if matches!(
@@ -102,4 +111,17 @@ fn fallback(file: &FileChange) -> Option<String> {
     file.warnings
         .iter()
         .find_map(|w| w.path.as_ref().map(|p| p.0.clone()))
+}
+
+/// Old path, new path and similarity for rename-like statuses.
+fn rename_of(file: &FileChange) -> Option<(String, String, f32)> {
+    let sim = match file.status {
+        semd_core::FileStatus::Renamed { similarity } => similarity,
+        semd_core::FileStatus::Moved { similarity } => similarity,
+        semd_core::FileStatus::RenamedAndMoved { similarity } => similarity,
+        _ => return None,
+    };
+    let old = file.old.as_ref()?.path.0.clone();
+    let new = file.new.as_ref()?.path.0.clone();
+    Some((old, new, sim))
 }

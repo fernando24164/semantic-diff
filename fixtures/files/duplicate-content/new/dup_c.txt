@@ -1,0 +1,2 @@
+duplicated lines
+shared by two files
