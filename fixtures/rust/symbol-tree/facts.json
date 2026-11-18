@@ -1,0 +1,82 @@
+{
+  "files": [
+    {
+      "path": "lib.rs",
+      "language": "rust",
+      "symbols": [
+        {
+          "kind": "function",
+          "name": "add",
+          "qualified_name": "add",
+          "visibility": "public",
+          "span": { "start": 2, "end": 4 },
+          "signature": "pub fn add(a: u32, b: u32) -> u32"
+        },
+        {
+          "kind": "struct",
+          "name": "Config",
+          "qualified_name": "Config",
+          "visibility": "public",
+          "span": { "start": 6, "end": 8 },
+          "signature": "pub struct Config"
+        },
+        {
+          "kind": "trait",
+          "name": "Store",
+          "qualified_name": "Store",
+          "visibility": "public",
+          "span": { "start": 10, "end": 15 },
+          "signature": "pub trait Store"
+        },
+        {
+          "kind": "method",
+          "name": "load",
+          "qualified_name": "trait Store::load",
+          "visibility": "private",
+          "span": { "start": 11, "end": 11 },
+          "signature": "fn load(&self) -> String"
+        },
+        {
+          "kind": "method",
+          "name": "save",
+          "qualified_name": "trait Store::save",
+          "visibility": "private",
+          "span": { "start": 12, "end": 14 },
+          "signature": "fn save(&self, value: &str)"
+        },
+        {
+          "kind": "struct",
+          "name": "Db",
+          "qualified_name": "Db",
+          "visibility": "public",
+          "span": { "start": 17, "end": 17 },
+          "signature": "pub struct Db"
+        },
+        {
+          "kind": "method",
+          "name": "get",
+          "qualified_name": "impl Db::get",
+          "visibility": "public",
+          "span": { "start": 19, "end": 21 },
+          "signature": "pub fn get(&self) -> u32"
+        },
+        {
+          "kind": "module",
+          "name": "net",
+          "qualified_name": "mod net",
+          "visibility": "public",
+          "span": { "start": 24, "end": 27 },
+          "signature": "pub mod net"
+        },
+        {
+          "kind": "function",
+          "name": "connect",
+          "qualified_name": "mod net::connect",
+          "visibility": "public",
+          "span": { "start": 26, "end": 26 },
+          "signature": "pub fn connect()"
+        }
+      ]
+    }
+  ]
+}

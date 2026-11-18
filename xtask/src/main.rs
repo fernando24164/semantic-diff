@@ -131,6 +131,15 @@ fn collect_fixtures(dir: &Path, out: &mut Vec<PathBuf>) {
         if !path.is_dir() {
             continue;
         }
+        // Symbol-only fixtures are validated by `cargo test -p semd-parse`,
+        // not by the diff harness.
+        if path.join(".symbols-only").exists() {
+            println!(
+                "skip  {} (symbols-only, see cargo test -p semd-parse)",
+                path.display()
+            );
+            continue;
+        }
         if path.join("old").is_dir() && path.join("new").is_dir() {
             out.push(path);
         } else {

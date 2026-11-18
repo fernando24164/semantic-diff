@@ -12,9 +12,11 @@ path = "src/main.rs"
 [dependencies]
 semd-core = { path = "../semd-core" }
 semd-git = { path = "../semd-git" }
+semd-parse = { path = "../semd-parse" }
 semd-render = { path = "../semd-render" }
 clap.workspace = true
 anstream.workspace = true
+serde_json.workspace = true
 terminal_size.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
