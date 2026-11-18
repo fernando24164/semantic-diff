@@ -1,0 +1,10 @@
+{
+  "files": [
+    {
+      "status": { "kind": "renamed", "similarity": 1.0 },
+      "old": { "path": "svc.rs" },
+      "new": { "path": "service.rs" },
+      "hunks": []
+    }
+  ]
+}

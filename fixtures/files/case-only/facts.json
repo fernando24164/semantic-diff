@@ -1,0 +1,9 @@
+{
+  "files": [
+    {
+      "status": { "kind": "renamed", "similarity": 1.0 },
+      "old": { "path": "Foo.txt" },
+      "new": { "path": "foo.txt" }
+    }
+  ]
+}

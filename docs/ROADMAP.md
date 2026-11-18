@@ -14,7 +14,7 @@ whose dependencies are complete and whose status is not `DONE`.
 |---|---|---|---|
 | M0 Bootstrap | DONE | — | 0.5 session |
 | M1 Git ingestion + raw diff | DONE | M0 | 1–2 sessions |
-| M2 File renames and moves | TODO | M1 | 1 session |
+| M2 File renames and moves | DONE | M1 | 1 session |
 | M3 Symbol extraction (Rust) | TODO | M1 | 2 sessions |
 | M4 Symbol matching + semantic view | TODO | M2, M3 | 2–3 sessions |
 | M5 Renderer polish | TODO | M4 | 2 sessions |
@@ -165,20 +165,20 @@ revspec exits 2 with `semd: error:`; running the same command twice is byte-iden
 
 ## M2 — File renames and moves
 
-**Status:** TODO · **Depends:** M1 · **Estimate:** 1 session
+**Status:** DONE (`feat/file-renames-moves`) · **Depends:** M1 · **Estimate:** 1 session
 **Demo:** `semd` shows `src/auth.rs → src/session.rs  moved · 98% similar` instead of a delete
 plus an add.
 
 ### Deliverables
 
-- [ ] Enable `git2` `find_similar`: `renames(true)`, `copies(false)`, `rewrites(false)`,
+- [x] Enable `git2` `find_similar`: `renames(true)`, `copies(false)`, `rewrites(false)`,
       `rename_threshold` from config (default 50).
-- [ ] Classify `Renamed` (basename changed), `Moved` (directory changed), `RenamedAndMoved`;
+- [x] Classify `Renamed` (basename changed), `Moved` (directory changed), `RenamedAndMoved`;
       store similarity 0.0–1.0.
-- [ ] Fallback for worktree diffs: pair deleted/added paths with equal blob hashes.
-- [ ] `--no-renames` disables detection (plain delete + add).
-- [ ] Summary counts for file statuses; JSON adds `status`, `old`, `new`, `similarity`.
-- [ ] Fixtures: `files/{exact-rename,directory-move,rename-and-edit,duplicate-content,case-only}`.
+- [x] Fallback for worktree diffs: pair deleted/added paths with equal blob hashes.
+- [x] `--no-renames` disables detection (plain delete + add).
+- [x] Summary counts for file statuses; JSON adds `status`, `old`, `new`, `similarity`.
+- [x] Fixtures: `files/{exact-rename,directory-move,rename-and-edit,duplicate-content,case-only}`.
 
 ### Acceptance
 
@@ -191,6 +191,17 @@ cargo run -p semd-cli -- --from <sha1> --to <sha2> --no-renames --json \
 
 Expected: each fixture produces exactly one file entry with the expected status; duplicate-content
 renames remain ambiguous rather than inventing a pairing; snapshots updated.
+
+**Completion notes (M2, `feat/file-renames-moves`):**
+- Pairing/threshold use libgit2 `find_similar` (matches `git diff -M`); the reported
+  `similarity` is our line-Dice estimate because git2 0.20 omits
+  `DiffDelta::similarity` (ADR-0005; `ARCHITECTURE.md` §6.1 amended).
+- Worktree fallback pairs only hash-unique delete+add entries (unit-tested ambiguity
+  guard); `duplicate-content` commit fixture mirrors git by pairing one entry and
+  asserts summary counts so either pairing stays green.
+- M1 `delete_plus_add` test now pins `renames: false`; pairing is covered in
+  `tests/rename.rs`. Raw renderer gained `similarity index`/`rename from|to`
+  headers; stat shows `old => new` for renames.
 
 ### Traps
 

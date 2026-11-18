@@ -29,17 +29,23 @@ pub fn render_stat(
     )?;
     for file in &cs.files {
         let (added, removed) = file_counts(file);
-        let path = file
-            .new
-            .as_ref()
-            .or(file.old.as_ref())
-            .map(|r| r.path.0.clone())
-            .or_else(|| {
-                file.warnings
-                    .iter()
-                    .find_map(|w| w.path.as_ref().map(|p| p.0.clone()))
-            })
-            .unwrap_or_else(|| "<unknown>".to_owned());
+        // Renames show the move arrow; otherwise the surviving side's path.
+        let path = match (&file.old, &file.new) {
+            (Some(old), Some(new)) if old.path != new.path => {
+                format!("{} => {}", old.path, new.path)
+            }
+            _ => file
+                .new
+                .as_ref()
+                .or(file.old.as_ref())
+                .map(|r| r.path.0.clone())
+                .or_else(|| {
+                    file.warnings
+                        .iter()
+                        .find_map(|w| w.path.as_ref().map(|p| p.0.clone()))
+                })
+                .unwrap_or_else(|| "<unknown>".to_owned()),
+        };
         // Files without content changes (binary, submodules, mode changes)
         // report a bare zero instead of a meaningless histogram.
         let row = if added + removed == 0 {

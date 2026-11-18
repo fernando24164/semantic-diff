@@ -163,7 +163,7 @@ impl Repo {
                 let h = self.commit_of(head)?;
                 let mb_oid = self
                     .inner
-                    .merge_base(oid_of(b), oid_of(h))
+                    .merge_base(oid_of(b)?, oid_of(h)?)
                     .map_err(|_| GitError::NoMergeBase(base.clone(), head.clone()))?;
                 let mb = CommitId::from_bytes(mb_oid.as_bytes())
                     .map_err(|_| GitError::Sha256Unsupported)?;
@@ -210,6 +210,6 @@ fn short(id: CommitId) -> String {
     id.to_string()[..7].to_owned()
 }
 
-fn oid_of(id: CommitId) -> git2::Oid {
-    git2::Oid::from_bytes(&id.0).expect("CommitId is always 20 bytes")
+fn oid_of(id: CommitId) -> Result<git2::Oid, GitError> {
+    git2::Oid::from_bytes(&id.0).map_err(|_| GitError::Sha256Unsupported)
 }

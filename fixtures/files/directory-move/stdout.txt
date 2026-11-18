@@ -1,0 +1,6 @@
+diff --git a/src/auth.rs b/src/session/auth.rs
+similarity index 100%
+rename from src/auth.rs
+rename to src/session/auth.rs
+--- a/src/auth.rs
++++ b/src/session/auth.rs

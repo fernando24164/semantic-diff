@@ -1,0 +1,16 @@
+diff --git a/src/old.rs b/lib/new.rs
+similarity index 80%
+rename from src/old.rs
+rename to lib/new.rs
+--- a/src/old.rs
++++ b/lib/new.rs
+@@ -1,7 +1,8 @@
+ fn alpha() {
+     one();
+-    two();
++    TWO();
+     three();
+     four();
+     five();
++    six();
+ }

@@ -1,0 +1,9 @@
+{
+  "files": [
+    {
+      "status": { "kind": "renamed_and_moved", "similarity": 0.8 },
+      "old": { "path": "src/old.rs" },
+      "new": { "path": "lib/new.rs" }
+    }
+  ]
+}

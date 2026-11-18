@@ -112,7 +112,7 @@ pub struct DiffArgs {
     #[arg(long, default_value_t = 3)]
     pub context: u32,
 
-    /// Disable file rename/move detection (no-op until M2; detection is off).
+    /// Disable file rename/move detection (`git --no-renames`).
     #[arg(long)]
     pub no_renames: bool,
 

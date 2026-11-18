@@ -4,12 +4,12 @@ use std::fmt;
 use std::str::FromStr;
 
 /// SHA-1 object id of a commit. v1 supports SHA-1 repositories only.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CommitId(pub [u8; 20]);
 
 /// SHA-1 object id of a blob. For worktree files this is the id the
 /// content *would* have as a git blob (`hash-object` semantics).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlobId(pub [u8; 20]);
 
 /// Symbol id, unique within one (file, side) pair. Not meaningful across runs.

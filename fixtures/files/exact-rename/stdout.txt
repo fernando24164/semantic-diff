@@ -1,0 +1,6 @@
+diff --git a/svc.rs b/service.rs
+similarity index 100%
+rename from svc.rs
+rename to service.rs
+--- a/svc.rs
++++ b/service.rs

@@ -221,7 +221,9 @@ fn missing_trailing_newline_diffs_cleanly() {
 
 #[test]
 fn delete_plus_add_stays_separate_without_rename_detection() {
-    // Rename-in-waiting: M2 will pair these; M1 must not invent a pairing.
+    // Rename-in-waiting: with detection off (M1 default, `--no-renames` in
+    // M2+) a delete+add pair stays separate; with detection on (M2) the
+    // same pair becomes a rename (see tests/rename.rs).
     let t = TestRepo::init();
     t.write("old_name.txt", "same content\n");
     let base = t.commit("base");
@@ -229,7 +231,13 @@ fn delete_plus_add_stays_separate_without_rename_detection() {
     t.write("new_name.txt", "same content\n");
     let head = t.commit("rename");
 
-    let files = commit_range(&t, &base, &head);
+    let repo = open(&t);
+    let mut req = DiffRequest::new(
+        Target::Commit(base.parse().unwrap()),
+        Target::Commit(head.parse().unwrap()),
+    );
+    req.renames = false;
+    let files = repo.diff(&req).expect("diff");
     assert_eq!(files.len(), 2, "{files:?}");
     assert!(files
         .iter()

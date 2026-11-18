@@ -1,13 +1,15 @@
 //! Tree diffs: enumerate changed files, read both sides, build hunks.
 //!
-//! Rename detection is **off** until M2 (plain path matching). Commit
-//! targets are read from the object database only, never from disk.
+//! Rename detection (M2): commit-to-commit and tree-to-index diffs use
+//! libgit2 `find_similar`; worktree diffs additionally pair still-unpaired
+//! delete+add entries with equal blob hashes. Commit targets are read from
+//! the object database only, never from disk.
 
 use std::path::Path;
 
 use semd_core::{
-    AnalysisState, BlobId, DiffLine, DiffLineKind, FileChange, FileRef, FileStatus, Hunk, RepoPath,
-    SkipReason, Warning, WarningCode,
+    round3, AnalysisState, BlobId, DiffLine, DiffLineKind, FileChange, FileRef, FileStatus, Hunk,
+    RepoPath, SkipReason, Warning, WarningCode,
 };
 
 use super::{
@@ -32,6 +34,10 @@ pub struct DiffRequest {
     pub paths: Vec<String>,
     /// Include untracked files for worktree heads.
     pub include_untracked: bool,
+    /// Enable file rename/move detection (M2; `--no-renames` disables).
+    pub renames: bool,
+    /// libgit2 rename similarity threshold, 0–100 (`AnalysisConfig::rename_threshold`).
+    pub rename_threshold: u8,
     /// Per-file byte cap (`AnalysisConfig::max_file_bytes`).
     pub max_file_bytes: u64,
     /// Total byte budget across the diff (`AnalysisConfig::max_total_bytes`).
@@ -47,6 +53,8 @@ impl DiffRequest {
             head,
             paths: Vec::new(),
             include_untracked: true,
+            renames: true,
+            rename_threshold: 50,
             max_file_bytes: 2 * 1024 * 1024,
             max_total_bytes: 64 * 1024 * 1024,
             context: 3,
@@ -84,7 +92,7 @@ impl Repo {
         opts.include_typechange(true);
 
         let base_ref = base_tree.as_ref();
-        let git_diff = match &req.head {
+        let mut git_diff = match &req.head {
             Target::Commit(id) => {
                 let oid = git2::Oid::from_bytes(&id.0).map_err(|_| GitError::Sha256Unsupported)?;
                 let commit = self.inner.find_commit(oid).map_err(GitError::from)?;
@@ -108,6 +116,20 @@ impl Repo {
                     .map_err(GitError::from)?
             }
         };
+
+        // Rename detection runs on the whole diff *before* any delta is
+        // read. Copies/rewrites stay off in v1 (too noisy for review).
+        if req.renames {
+            let mut find_opts = git2::DiffFindOptions::new();
+            find_opts
+                .renames(true)
+                .rename_threshold(req.rename_threshold as u16)
+                .copies(false)
+                .rewrites(false);
+            git_diff
+                .find_similar(Some(&mut find_opts))
+                .map_err(GitError::from)?;
+        }
 
         let mut files = Vec::with_capacity(git_diff.deltas().len());
         let mut total_bytes: u64 = 0;
@@ -139,6 +161,13 @@ impl Repo {
             files.push(change);
         }
 
+        // Worktree fallback: libgit2 rename detection is unreliable for
+        // workdir diffs, so pair still-unpaired delete+add entries with
+        // equal blob hashes. Runs before sorting for deterministic output.
+        if req.renames && matches!(req.head, Target::Worktree) {
+            files = pair_worktree_renames(files);
+        }
+
         // Deterministic output: sort by the head path, falling back to old.
         files.sort_by_key(sort_key);
         Ok(files)
@@ -155,6 +184,9 @@ impl Repo {
         let new_path = delta.new_file().path().map(path_to_repo);
         let status = map_status(delta);
         let warn_path = new_path.clone().or_else(|| old_path.clone());
+        // Skeleton rename kind from exact path bytes (case-sensitive).
+        // Similarity is attached once both sides are read.
+        let rename_kind = rename_kind_of(delta, old_path.as_ref(), new_path.as_ref());
 
         // Submodules: show the entry, never the content.
         if delta.old_file().mode() == GITLINK_MODE || delta.new_file().mode() == GITLINK_MODE {
@@ -200,17 +232,19 @@ impl Repo {
 
         let old_len = old_bytes.as_ref().map(|b| b.len() as u64).unwrap_or(0);
         let new_len = new_bytes.as_ref().map(|b| b.len() as u64).unwrap_or(0);
+        let old_blob = old_side_blob(delta)?;
+        let new_blob = new_side_blob(delta, head, &new_bytes)?;
 
         // Size cap, either side.
         if old_len > req.max_file_bytes || new_len > req.max_file_bytes {
+            let status = with_rename(
+                status,
+                rename_kind,
+                byte_similarity(&old_blob, &new_blob, old_len, new_len),
+            );
             return Ok(FileChange {
-                old: file_ref(old_path, old_side_blob(delta)?, old_len, &old_bytes),
-                new: file_ref(
-                    new_path,
-                    new_side_blob(delta, head, &new_bytes)?,
-                    new_len,
-                    &new_bytes,
-                ),
+                old: file_ref(old_path, old_blob, old_len, &old_bytes),
+                new: file_ref(new_path, new_blob, new_len, &new_bytes),
                 status,
                 language: None,
                 analysis: AnalysisState::Skipped {
@@ -235,14 +269,13 @@ impl Repo {
             || new_bytes.as_deref().is_some_and(sniff_binary)
         {
             return Ok(FileChange {
-                old: file_ref(old_path, old_side_blob(delta)?, old_len, &old_bytes),
-                new: file_ref(
-                    new_path,
-                    new_side_blob(delta, head, &new_bytes)?,
-                    new_len,
-                    &new_bytes,
+                old: file_ref(old_path, old_blob, old_len, &old_bytes),
+                new: file_ref(new_path, new_blob, new_len, &new_bytes),
+                status: with_rename(
+                    status,
+                    rename_kind,
+                    byte_similarity(&old_blob, &new_blob, old_len, new_len),
                 ),
-                status,
                 language: None,
                 analysis: AnalysisState::Skipped {
                     reason: SkipReason::Binary,
@@ -279,14 +312,25 @@ impl Repo {
             (None, None) => Vec::new(),
         };
 
-        Ok(FileChange {
-            old: file_ref(old_path, old_side_blob(delta)?, old_len, &old_bytes),
-            new: file_ref(
-                new_path,
-                new_side_blob(delta, head, &new_bytes)?,
-                new_len,
-                &new_bytes,
+        let old_fr = file_ref(old_path, old_blob, old_len, &old_bytes);
+        let new_fr = file_ref(new_path, new_blob, new_len, &new_bytes);
+        let (removed, added) = hunk_line_counts(&hunks);
+        let status = with_rename(
+            status,
+            rename_kind,
+            line_similarity(
+                &old_blob,
+                &new_blob,
+                old_fr.as_ref().map(|r| r.line_count).unwrap_or(0),
+                new_fr.as_ref().map(|r| r.line_count).unwrap_or(0),
+                removed,
+                added,
             ),
+        );
+
+        Ok(FileChange {
+            old: old_fr,
+            new: new_fr,
             status,
             language: None,
             analysis: AnalysisState::Analyzed,
@@ -340,9 +384,9 @@ impl Repo {
     }
 }
 
-/// Map a libgit2 delta status. Rename detection is off in M1, so any
-/// rename-like status falls back to `Modified` with its content intact
-/// (M2 owns renames).
+/// Map a libgit2 delta status. `Renamed` is refined later by
+/// [`with_rename`] (which needs both sides read); copies are out of scope
+/// in v1 and stay `Modified` with their content intact.
 fn map_status(delta: &git2::DiffDelta<'_>) -> FileStatus {
     match delta.status() {
         git2::Delta::Added | git2::Delta::Untracked | git2::Delta::Unreadable => FileStatus::Added,
@@ -350,6 +394,214 @@ fn map_status(delta: &git2::DiffDelta<'_>) -> FileStatus {
         git2::Delta::Renamed | git2::Delta::Copied => FileStatus::Modified,
         _ => FileStatus::Modified,
     }
+}
+
+/// Skeleton rename kind from exact path bytes (case-sensitive): libgit2
+/// pairs the paths, we classify them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RenameKind {
+    Renamed,
+    Moved,
+    RenamedAndMoved,
+}
+
+fn rename_kind_of(
+    delta: &git2::DiffDelta<'_>,
+    old_path: Option<&RepoPath>,
+    new_path: Option<&RepoPath>,
+) -> Option<RenameKind> {
+    if delta.status() != git2::Delta::Renamed {
+        return None;
+    }
+    let (old, new) = (old_path?, new_path?);
+    Some(classify_rename(&old.0, &new.0))
+}
+
+/// Classify a rename pair by exact path comparison:
+/// same basename + different directory → `Moved`; different basename +
+/// same directory → `Renamed`; both differ → `RenamedAndMoved`.
+fn classify_rename(old: &str, new: &str) -> RenameKind {
+    fn split(path: &str) -> (&str, &str) {
+        match path.rsplit_once('/') {
+            Some((dir, base)) => (dir, base),
+            None => ("", path),
+        }
+    }
+    let (old_dir, old_base) = split(old);
+    let (new_dir, new_base) = split(new);
+    match (old_base == new_base, old_dir == new_dir) {
+        (true, true) => RenameKind::Renamed, // same path; defensive, keeps content
+        (true, false) => RenameKind::Moved,
+        (false, true) => RenameKind::Renamed,
+        (false, false) => RenameKind::RenamedAndMoved,
+    }
+}
+
+fn with_rename(status: FileStatus, kind: Option<RenameKind>, similarity: f32) -> FileStatus {
+    match kind {
+        None => status,
+        Some(RenameKind::Renamed) => FileStatus::Renamed { similarity },
+        Some(RenameKind::Moved) => FileStatus::Moved { similarity },
+        Some(RenameKind::RenamedAndMoved) => FileStatus::RenamedAndMoved { similarity },
+    }
+}
+
+/// Similarity for text pairs: 1.0 for identical blobs, else line-Dice
+/// `2·kept / (old+new)` from the hunk stats. See ADR-0005: git2 0.20 does
+/// not expose `git_diff_delta.similarity`, so the reported number is our
+/// own estimate; the pairing decision (and threshold) is still libgit2's.
+fn line_similarity(
+    old_blob: &Option<BlobId>,
+    new_blob: &Option<BlobId>,
+    old_lines: u32,
+    new_lines: u32,
+    removed: u32,
+    added: u32,
+) -> f32 {
+    if old_blob.is_some() && old_blob == new_blob {
+        return 1.0;
+    }
+    let kept = old_lines
+        .saturating_sub(removed)
+        .min(new_lines.saturating_sub(added));
+    dice(2 * kept as u64, (old_lines + new_lines) as u64)
+}
+
+/// Similarity without decoded text (binary/too-large): 1.0 for identical
+/// blobs, else byte-size Dice as an approximation.
+fn byte_similarity(
+    old_blob: &Option<BlobId>,
+    new_blob: &Option<BlobId>,
+    old_len: u64,
+    new_len: u64,
+) -> f32 {
+    if old_blob.is_some() && old_blob == new_blob {
+        return 1.0;
+    }
+    dice(2 * old_len.min(new_len), old_len + new_len)
+}
+
+fn dice(part: u64, total: u64) -> f32 {
+    if total == 0 {
+        return 1.0;
+    }
+    round3(part as f32 / total as f32)
+}
+
+/// Added/removed line totals across all hunks.
+fn hunk_line_counts(hunks: &[Hunk]) -> (u32, u32) {
+    let mut removed = 0;
+    let mut added = 0;
+    for h in hunks {
+        for l in &h.lines {
+            match l.kind {
+                DiffLineKind::Removed => removed += 1,
+                DiffLineKind::Added => added += 1,
+                DiffLineKind::Context => {}
+            }
+        }
+    }
+    (removed, added)
+}
+
+/// Worktree fallback: pair still-unpaired delete+add entries with equal
+/// blob hashes. A hash shared by more than one entry on either side is
+/// ambiguous and left alone — we never invent a pairing.
+fn pair_worktree_renames(files: Vec<FileChange>) -> Vec<FileChange> {
+    use std::collections::BTreeMap;
+
+    // Group candidate indices by blob hash.
+    let mut deleted: BTreeMap<BlobId, Vec<usize>> = BTreeMap::new();
+    let mut added: BTreeMap<BlobId, Vec<usize>> = BTreeMap::new();
+    for (i, f) in files.iter().enumerate() {
+        if matches!(f.status, FileStatus::Deleted) {
+            if let Some(r) = f.old.as_ref() {
+                deleted.entry(r.blob).or_default().push(i);
+            }
+        } else if matches!(f.status, FileStatus::Added) {
+            if let Some(r) = f.new.as_ref() {
+                added.entry(r.blob).or_default().push(i);
+            }
+        }
+    }
+
+    // Unique on both sides → pair.
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
+    let mut consumed = vec![false; files.len()];
+    for (blob, dels) in &deleted {
+        if dels.len() == 1 {
+            if let Some(adds) = added.get(blob) {
+                if adds.len() == 1 {
+                    pairs.push((dels[0], adds[0]));
+                    consumed[dels[0]] = true;
+                    consumed[adds[0]] = true;
+                }
+            }
+        }
+    }
+    if pairs.is_empty() {
+        return files;
+    }
+
+    let mut out = Vec::with_capacity(files.len() - pairs.len());
+    let mut merged: BTreeMap<usize, FileChange> = BTreeMap::new();
+    for (del_idx, add_idx) in pairs {
+        let del = &files[del_idx];
+        let add = &files[add_idx];
+        // Candidates were grouped by the presence of these refs; anything
+        // else is a bug we refuse to crash on — leave the pair unpaired.
+        let (Some(old), Some(new)) = (del.old.clone(), add.new.clone()) else {
+            continue;
+        };
+        let status = with_rename(
+            FileStatus::Modified,
+            Some(classify_rename(&old.path.0, &new.path.0)),
+            1.0,
+        );
+        let analysis = match (&del.analysis, &add.analysis) {
+            (AnalysisState::Analyzed, AnalysisState::Analyzed) => AnalysisState::Analyzed,
+            (AnalysisState::Skipped { reason: a }, AnalysisState::Skipped { reason: b })
+                if a == b =>
+            {
+                AnalysisState::Skipped { reason: *a }
+            }
+            _ => AnalysisState::Failed {
+                message: "rename pairing across mismatched analysis states".into(),
+            },
+        };
+        let mut warnings = del.warnings.clone();
+        for w in &add.warnings {
+            if !warnings
+                .iter()
+                .any(|e| e.code == w.code && e.message == w.message)
+            {
+                warnings.push(w.clone());
+            }
+        }
+        // Identical blobs ⇒ identical content ⇒ no hunks.
+        merged.insert(
+            del_idx,
+            FileChange {
+                old: Some(old),
+                new: Some(new),
+                status,
+                language: None,
+                analysis,
+                hunks: Vec::new(),
+                symbols: Vec::new(),
+                block_moves: Vec::new(),
+                warnings,
+            },
+        );
+    }
+    for (i, f) in files.into_iter().enumerate() {
+        if let Some(m) = merged.remove(&i) {
+            out.push(m);
+        } else if !consumed[i] {
+            out.push(f);
+        }
+    }
+    out
 }
 
 /// A failed file keeps its detected status but carries
@@ -575,4 +827,99 @@ pub(crate) fn build_hunks(old_text: &str, new_text: &str, context: usize) -> Vec
         });
     }
     hunks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use semd_core::{AnalysisState, FileRef};
+
+    fn blob(n: u8) -> BlobId {
+        BlobId([n; 20])
+    }
+
+    fn refs(path: &str, blob: BlobId) -> FileRef {
+        FileRef {
+            path: RepoPath::new(path),
+            blob,
+            byte_len: 10,
+            line_count: 3,
+        }
+    }
+
+    fn deleted(path: &str, blob: BlobId) -> FileChange {
+        FileChange {
+            old: Some(refs(path, blob)),
+            new: None,
+            status: FileStatus::Deleted,
+            language: None,
+            analysis: AnalysisState::Analyzed,
+            hunks: Vec::new(),
+            symbols: Vec::new(),
+            block_moves: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    fn added(path: &str, blob: BlobId) -> FileChange {
+        FileChange {
+            old: None,
+            new: Some(refs(path, blob)),
+            status: FileStatus::Added,
+            language: None,
+            analysis: AnalysisState::Analyzed,
+            hunks: Vec::new(),
+            symbols: Vec::new(),
+            block_moves: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn classify_paths() {
+        assert_eq!(classify_rename("a.rs", "b.rs"), RenameKind::Renamed);
+        assert_eq!(classify_rename("src/a.rs", "dst/a.rs"), RenameKind::Moved);
+        assert_eq!(
+            classify_rename("src/a.rs", "dst/b.rs"),
+            RenameKind::RenamedAndMoved
+        );
+        assert_eq!(classify_rename("Foo.txt", "foo.txt"), RenameKind::Renamed);
+    }
+
+    #[test]
+    fn identical_blobs_are_exactly_one() {
+        let b = Some(blob(7));
+        assert_eq!(line_similarity(&b, &b, 10, 10, 0, 0), 1.0);
+        assert_eq!(byte_similarity(&b, &b, 100, 100), 1.0);
+    }
+
+    #[test]
+    fn line_dice_counts_kept_lines() {
+        let a = Some(blob(1));
+        let b = Some(blob(2));
+        // 4 old, 4 new, 1 removed + 1 added → 3 kept → 6/8 = 0.75.
+        assert_eq!(line_similarity(&a, &b, 4, 4, 1, 1), 0.75);
+    }
+
+    #[test]
+    fn unique_hash_pairs_but_duplicates_do_not() {
+        let files = vec![
+            deleted("a.txt", blob(1)),
+            added("b.txt", blob(1)),
+            deleted("c.txt", blob(2)),
+            added("d.txt", blob(2)),
+            added("e.txt", blob(2)),
+        ];
+        let paired = pair_worktree_renames(files);
+        // a→b paired (renamed); c/d/e ambiguous, left alone.
+        assert_eq!(paired.len(), 4);
+        let renamed: Vec<&FileChange> = paired
+            .iter()
+            .filter(|f| matches!(f.status, FileStatus::Renamed { .. }))
+            .collect();
+        assert_eq!(renamed.len(), 1);
+        assert_eq!(renamed[0].old.as_ref().unwrap().path.0, "a.txt");
+        assert_eq!(renamed[0].new.as_ref().unwrap().path.0, "b.txt");
+        assert!(renamed[0].hunks.is_empty());
+    }
 }

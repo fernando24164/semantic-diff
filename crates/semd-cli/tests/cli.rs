@@ -120,6 +120,54 @@ fn unimplemented_subcommands_fail_cleanly() {
 }
 
 #[test]
+fn no_renames_flag_disables_move_detection() {
+    let t = TestRepo::init();
+    t.write("a.txt", "same\n");
+    let base = t.commit("base");
+    t.remove("a.txt");
+    t.write("b.txt", "same\n");
+    let head = t.commit("rename");
+
+    // Default: paired as a rename.
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json-compact"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["files"][0]["status"]["kind"], "renamed");
+
+    // Opt-out: plain delete + add.
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--json-compact",
+            "--no-renames",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let mut kinds: Vec<&str> = value["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["status"]["kind"].as_str().unwrap())
+        .collect();
+    kinds.sort_unstable();
+    assert_eq!(kinds, vec!["added", "deleted"]);
+}
+
+#[test]
 fn same_command_twice_is_byte_identical() {
     let (t, base, head) = test_repo();
     let run = || {
