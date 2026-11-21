@@ -74,37 +74,41 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<Strin
     out.push(format!("--- {a_side}"));
     out.push(format!("+++ {b_side}"));
     for hunk in &file.hunks {
-        out.push(styler.hunk(&format!(
-            "@@ -{},{} +{},{} @@",
-            hunk.old_start, hunk.old_lines, hunk.new_start, hunk.new_lines
-        )));
-        for line in &hunk.lines {
-            let text = truncate_to_width(&line.text, width);
-            match line.kind {
-                semd_core::DiffLineKind::Context => out.push(format!(" {text}")),
-                semd_core::DiffLineKind::Added => out.push(styler.add(&format!("+{text}"))),
-                semd_core::DiffLineKind::Removed => out.push(styler.del(&format!("-{text}"))),
-            }
+        out.extend(format_hunk(hunk, styler, width));
+    }
+    out
+}
+
+/// Unified hunk lines (`@@` header plus ` `/`+`/`-` rows), shared with the
+/// semantic renderer's loose-hunk section.
+pub(crate) fn format_hunk(hunk: &semd_core::Hunk, styler: &Styler, width: usize) -> Vec<String> {
+    let mut out = vec![styler.hunk(&format!(
+        "@@ -{},{} +{},{} @@",
+        hunk.old_start, hunk.old_lines, hunk.new_start, hunk.new_lines
+    ))];
+    for line in &hunk.lines {
+        let text = truncate_to_width(&line.text, width);
+        match line.kind {
+            semd_core::DiffLineKind::Context => out.push(format!(" {text}")),
+            semd_core::DiffLineKind::Added => out.push(styler.add(&format!("+{text}"))),
+            semd_core::DiffLineKind::Removed => out.push(styler.del(&format!("-{text}"))),
         }
     }
     out
 }
 
-/// `a/old` / `b/new` labels, falling back to warning paths and `/dev/null`.
+/// `a/old` / `b/new` labels, `/dev/null` for absent sides. Warning paths
+/// are only a last resort when both refs are missing (failed reads).
 fn sides(file: &FileChange) -> (String, String) {
-    let old = file
-        .old
-        .as_ref()
-        .map(|r| format!("a/{}", r.path))
-        .or_else(|| fallback(file).map(|p| format!("a/{p}")))
-        .unwrap_or_else(|| "/dev/null".to_owned());
-    let new = file
-        .new
-        .as_ref()
-        .map(|r| format!("b/{}", r.path))
-        .or_else(|| fallback(file).map(|p| format!("b/{p}")))
-        .unwrap_or_else(|| "/dev/null".to_owned());
-    (old, new)
+    match (&file.old, &file.new) {
+        (Some(old), Some(new)) => (format!("a/{}", old.path), format!("b/{}", new.path)),
+        (Some(old), None) => (format!("a/{}", old.path), "/dev/null".to_owned()),
+        (None, Some(new)) => ("/dev/null".to_owned(), format!("b/{}", new.path)),
+        (None, None) => {
+            let p = fallback(file).unwrap_or_else(|| "<unknown>".to_owned());
+            (format!("a/{p}"), format!("b/{p}"))
+        }
+    }
 }
 
 fn fallback(file: &FileChange) -> Option<String> {

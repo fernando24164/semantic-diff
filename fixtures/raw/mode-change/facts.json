@@ -3,7 +3,7 @@
     {
       "status": { "kind": "modified" },
       "new": { "path": "run.sh" },
-      "analysis": { "state": "analyzed" },
+      "analysis": { "state": "skipped", "reason": "unsupported_language" },
       "hunks": []
     }
   ]

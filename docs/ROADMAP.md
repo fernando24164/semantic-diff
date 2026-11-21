@@ -16,7 +16,7 @@ whose dependencies are complete and whose status is not `DONE`.
 | M1 Git ingestion + raw diff | DONE | M0 | 1–2 sessions |
 | M2 File renames and moves | DONE | M1 | 1 session |
 | M3 Symbol extraction (Rust) | DONE | M1 | 2 sessions |
-| M4 Symbol matching + semantic view | TODO | M2, M3 | 2–3 sessions |
+| M4 Symbol matching + semantic view | DONE | M2, M3 | 2–3 sessions |
 | M5 Renderer polish | TODO | M4 | 2 sessions |
 | M6 Block moves, refactor hints, more languages | TODO | M4, M5 | 3 sessions |
 | M7 GitHub PR / remote compare | TODO | M1, M4 | 2 sessions |
@@ -278,27 +278,27 @@ macro body; impl methods appear once, not twice.
 
 ## M4 — Symbol matching and semantic view
 
-**Status:** TODO · **Depends:** M2, M3 · **Estimate:** 2–3 sessions
+**Status:** DONE (`feat/symbol-matching`) · **Depends:** M2, M3 · **Estimate:** 2–3 sessions
 **Demo (tracer bullet):** rename `parse_jwt` → `parse_token` and move it to another file; `semd`
 shows `✎ renamed`, `⇄ relocated`, `body unchanged`, in color, and the same facts in JSON.
 
 ### Deliverables
 
-- [ ] `semd-analyze::analyze(RawDiff, &AnalysisConfig) -> ChangeSet`; parallel parsing via rayon,
+- [x] `semd-analyze::analyze(RawDiff, &AnalysisConfig) -> ChangeSet`; parallel parsing via rayon,
       then deterministic matching.
-- [ ] Within-file matching: same kind+name → shape/body exact → fuzzy (≥ 0.82, token ratio
+- [x] Within-file matching: same kind+name → shape/body exact → fuzzy (≥ 0.82, token ratio
       0.6–1.67, sketch required) → residual.
-- [ ] Cross-file matching: exact body index with ambiguity guard (`duplicate_body_limit`), then
+- [x] Cross-file matching: exact body index with ambiguity guard (`duplicate_body_limit`), then
       fuzzy (≥ 0.85, ratio 0.8–1.25); candidate cap + deterministic tie-breaks.
-- [ ] Build composable `SymbolDelta`s (name/location/signature/body/visibility/order/evidence);
+- [x] Build composable `SymbolDelta`s (name/location/signature/body/visibility/order/evidence);
       do not collapse a rename+move into `Removed` + `Added`.
-- [ ] Location rule: path change = relocation; line shift alone does not create a relocation.
-- [ ] Body similarity from MinHash; `reformatted` semantics per ARCHITECTURE §6.5; per-delta
+- [x] Location rule: path change = relocation; line shift alone does not create a relocation.
+- [x] Body similarity from MinHash; `reformatted` semantics per ARCHITECTURE §6.5; per-delta
       `confidence` + `evidence` in JSON.
-- [ ] Minimal semantic renderer: header, summary, file groups, symbol rows, loose hunks.
+- [x] Minimal semantic renderer: header, summary, file groups, symbol rows, loose hunks.
       `--mode semantic` available; default can remain raw until M5.
-- [ ] Full JSON v1 for symbols/deltas; facts fixtures.
-- [ ] Fixtures (Rust): `rename-function`, `rename-and-move`, `move-across-files`,
+- [x] Full JSON v1 for symbols/deltas; facts fixtures.
+- [x] Fixtures (Rust): `rename-function`, `rename-and-move`, `move-across-files`,
       `signature-change`, `body-edit`, `add-remove`, `formatting-only`, `no-change`, `noise/dupes`.
 
 ### Acceptance
@@ -314,6 +314,28 @@ cargo run -p semd-cli -- --from <sha1> --to <sha2> --json \
 Expected: fixture facts all match; formatting-only produces no body deltas (the symbol may be
 marked `reformatted` when a hunk intersects its span); duplicate getters produce no rename claims;
 two consecutive runs are identical.
+
+**Completion notes (M4, `feat/symbol-matching`):**
+- New crate `semd-analyze` (+`rayon`, pre-listed in ARCHITECTURE §14): parallel
+  parse, sequential deterministic matching (identity → exact body →
+  fuzzy ≥ 0.82/0.85, ambiguity-guarded, 200-candidate cap).
+- `name`/`location` are always populated; relocation ⟺ paths differ
+  (ARCHITECTURE §6.5 + §12.3 example amended in-PR; additive JSON only).
+- `semd-git` gained `read_blob`; CLI assembles texts (ODB for commits/index,
+  disk for worktree) and `--mode semantic` now renders (default stays raw).
+- Reported file similarity stays the M2 line-Dice estimate; body similarity
+  is MinHash Jaccard, else line overlap for small bodies.
+- Bug found by fixtures: admission warnings hijacked `/dev/null` sides in raw
+  headers — fixed; M1 `delete`/`untracked`/`mode-change` facts now assert
+  `skipped/unsupported_language` per ARCHITECTURE §6.2.
+- `None → null` enforced across the JSON contract (removed all
+  `skip_serializing_if`); serialization now matches CLI.md §7 exactly.
+- Testkit commits use fixed timestamps so fixture SHAs are deterministic;
+  human semantic header shows 7-char SHAs (JSON keeps full ids).
+- `cargo xtask fixtures --filter <substr>` added for the M4 acceptance.
+- Eager-`?`-in-`unwrap_or` bug in delta construction caught by the
+  residual-only tests (all added/removed deltas were dropped); fixed with
+  explicit matches and a code comment.
 
 ### Traps
 

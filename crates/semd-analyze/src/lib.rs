@@ -1,5 +1,15 @@
-//! `semd-analyze`: symbol matching, block moves, refactor hints (M4/M6).
+//! `semd-analyze`: symbol matching, block moves, refactor hints.
 //!
-//! Placeholder: the analysis pipeline arrives with milestone M4. The crate
-//! exists now so the workspace layout is stable.
+//! M4 implements the pipeline (`analyze`) plus within-file and cross-file
+//! matching with composable deltas. Block moves and refactor hints (M6)
+//! plug into the same `ChangeSet`. Parsing runs in parallel via `rayon`;
+//! matching is sequential and fully deterministic.
+
 #![forbid(unsafe_code)]
+
+pub mod files;
+pub mod pipeline;
+pub mod similarity;
+pub mod symbols;
+
+pub use pipeline::{analyze, FileInput, RawDiff};

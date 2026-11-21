@@ -652,10 +652,13 @@ Two phases. All maps are `BTreeMap` or sorted vectors at the boundary.
 
 After matching, build `SymbolDelta` per pair:
 
-- `name` if names differ.
-- `location` only when the file path changes. Pure line shifts (insertions above a function) are
-  not relocations; within-file reordering is expressed by `order` and/or a `BlockMove`, never by
-  `location` alone.
+- `name` always (`from == to` when unchanged).
+- `location` always carries both spans; a relocation is reported iff the
+  paths differ. Pure line shifts (insertions above a function) are not
+  relocations: same path, shifted spans, no other delta ⇒ the pair is
+  omitted entirely. Within-file reordering is expressed by `order` and/or
+  a `BlockMove`, never by `location` alone. Added/removed symbols carry
+  the known side in both ends.
 - `signature` if `signature_exact` differs.
 - `body` if `body_exact` differs; similarity from fingerprints; `added_lines`/`removed_lines`
   from the hunks intersecting the symbol span.
@@ -924,8 +927,12 @@ Fixture format (a **subset** of the real JSON, using the same field paths):
       "symbols": [
         {
           "name": { "from": "parse_jwt", "to": "parse_token" },
+          "location": {
+            "from_path": "src/auth.rs", "to_path": "src/auth.rs",
+            "from_span": { "start": 12, "end": 44 },
+            "to_span": { "start": 12, "end": 44 }
+          },
           "body": null,
-          "location": null,
           "evidence": ["exact_body"]
         }
       ]

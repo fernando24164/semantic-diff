@@ -1,8 +1,9 @@
 //! Renderer tests on hand-built changesets (no git needed).
 
 use semd_core::{
-    AnalysisState, BlobId, ChangeSet, DiffLine, DiffLineKind, FileChange, FileRef, FileStatus,
-    Hunk, RepoPath, Revision, SkipReason, Summary, Warning, WarningCode,
+    AnalysisState, BlobId, ChangeSet, DiffLine, DiffLineKind, Evidence, FileChange, FileRef,
+    FileStatus, Hunk, LineSpan, LocationChange, NameChange, RepoPath, Revision, SkipReason,
+    Summary, SymbolDelta, Warning, WarningCode,
 };
 use semd_render::{RenderMode, RenderOptions, Theme};
 
@@ -60,7 +61,28 @@ fn sample_changeset() -> ChangeSet {
                     },
                 ],
             }],
-            symbols: vec![],
+            symbols: vec![SymbolDelta {
+                old: Some(semd_core::SymbolId(0)),
+                new: Some(semd_core::SymbolId(1)),
+                name: Some(NameChange {
+                    from: "old_call".into(),
+                    to: "new_call".into(),
+                }),
+                location: Some(LocationChange {
+                    from_path: RepoPath::new("src/main.rs"),
+                    to_path: RepoPath::new("src/main.rs"),
+                    from_span: LineSpan { start: 2, end: 2 },
+                    to_span: LineSpan { start: 2, end: 2 },
+                }),
+                signature: None,
+                body: None,
+                visibility: None,
+                order: None,
+                reformatted: false,
+                refactor: vec![],
+                confidence: 1.0,
+                evidence: vec![Evidence::ExactBody],
+            }],
             block_moves: vec![],
             warnings: vec![],
         },
@@ -213,16 +235,18 @@ fn json_compact_is_one_line() {
 }
 
 #[test]
-fn semantic_is_not_implemented_yet() {
-    let cs = sample_changeset();
-    let opts = RenderOptions {
-        mode: RenderMode::Semantic,
-        theme: Theme::Mono,
-        color_enabled: false,
-        width: 80,
-        context: 3,
-    };
-    let mut buf = Vec::new();
-    let err = semd_render::render(&cs, &opts, &mut buf).unwrap_err();
-    assert!(err.to_string().contains("M4"));
+fn semantic_mono_snapshot() {
+    insta::assert_snapshot!(
+        "semantic_mono",
+        render(RenderMode::Semantic, Theme::Mono, false)
+    );
+}
+
+#[test]
+fn semantic_color_uses_roles() {
+    let text = render(RenderMode::Semantic, Theme::Default, true);
+    assert!(
+        text.contains("✎") || text.contains("\x1b["),
+        "renamed glyph or color:\n{text}"
+    );
 }

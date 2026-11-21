@@ -1,0 +1,6 @@
+  semantic diff  0b3d21b...097edbd
+  1 file changed   +1 -1
+  files:   1 modified
+  symbols: 1 body edit
+  lib.rs   modified
+  [~] handle   body  +1 -1 · 84% similar

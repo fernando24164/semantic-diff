@@ -68,7 +68,8 @@ impl TestRepo {
     }
 
     /// Stage everything (additions, modifications, deletions) and commit.
-    /// Returns the full commit SHA as hex.
+    /// Returns the full commit SHA as hex. Author/committer timestamps are
+    /// fixed so materialized fixtures hash deterministically.
     pub fn commit(&self, message: &str) -> String {
         {
             let mut index = self.repo.index().expect("repo index");
@@ -92,7 +93,9 @@ impl TestRepo {
         let mut index = self.repo.index().expect("repo index");
         let tree_id = index.write_tree().expect("write tree");
         let tree = self.repo.find_tree(tree_id).expect("find tree");
-        let sig = git2::Signature::now("semd-test", "semd-test@example.com").expect("signature");
+        let when = git2::Time::new(1_700_000_000, 0);
+        let sig =
+            git2::Signature::new("semd-test", "semd-test@example.com", &when).expect("signature");
         let head = self.repo.head().ok().and_then(|h| h.peel_to_commit().ok());
         let parents: Vec<&git2::Commit<'_>> = head.iter().collect();
         let oid = self

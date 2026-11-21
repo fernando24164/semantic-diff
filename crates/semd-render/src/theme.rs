@@ -86,6 +86,26 @@ impl Styler {
         self.paint(text, "\x1b[36m")
     }
 
+    /// Relocated symbols, block moves (bright cyan).
+    pub fn mv(&self, text: &str) -> String {
+        self.paint(text, "\x1b[96m")
+    }
+
+    /// Renamed symbols (bright magenta).
+    pub fn rename(&self, text: &str) -> String {
+        self.paint(text, "\x1b[95m")
+    }
+
+    /// Signature changes (bright yellow).
+    pub fn signature(&self, text: &str) -> String {
+        self.paint(text, "\x1b[93m")
+    }
+
+    /// Refactor hints (yellow).
+    pub fn refactor(&self, text: &str) -> String {
+        self.paint(text, "\x1b[33m")
+    }
+
     /// Metadata, line numbers, similarity (dim).
     pub fn muted(&self, text: &str) -> String {
         self.paint(text, "\x1b[2m")

@@ -1,0 +1,14 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "symbols": [
+        {
+          "name": { "from": "handle", "to": "handle" },
+          "signature": null,
+          "body": { "added_lines": 1, "removed_lines": 1 }
+        }
+      ]
+    }
+  ]
+}

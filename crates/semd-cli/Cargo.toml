@@ -10,6 +10,7 @@ name = "semd"
 path = "src/main.rs"
 
 [dependencies]
+semd-analyze = { path = "../semd-analyze" }
 semd-core = { path = "../semd-core" }
 semd-git = { path = "../semd-git" }
 semd-parse = { path = "../semd-parse" }

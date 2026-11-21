@@ -1,0 +1,23 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "old": { "path": "src/auth.rs" },
+      "new": { "path": "src/auth.rs" },
+      "symbols": [
+        {
+          "name": { "from": "parse_jwt", "to": "parse_token" },
+          "location": {
+            "from_path": "src/auth.rs",
+            "to_path": "src/auth.rs",
+            "from_span": { "start": 1, "end": 4 },
+            "to_span": { "start": 1, "end": 4 }
+          },
+          "body": null,
+          "evidence": ["exact_body", "exact_shape"],
+          "confidence": 1.0
+        }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,13 @@ impl Repo {
     pub fn workdir(&self) -> Option<&Path> {
         self.inner.workdir()
     }
+
+    /// Read a blob's raw bytes from the object database. Used by the
+    /// analysis pipeline to fetch file texts for parsed sides.
+    pub fn read_blob(&self, blob: &semd_core::BlobId) -> Result<Vec<u8>, GitError> {
+        let oid = git2::Oid::from_bytes(&blob.0).map_err(|_| GitError::Sha256Unsupported)?;
+        crate::blob::read_odb_blob(&self.inner, oid)
+    }
 }
 
 /// Best-effort SHA-256 detection via `extensions.objectFormat`.

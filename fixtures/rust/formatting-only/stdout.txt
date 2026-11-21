@@ -1,0 +1,6 @@
+  semantic diff  66fa080...b23b681
+  1 file changed   +5 -2
+  files:   1 modified
+  symbols: 1 reformatted
+  lib.rs   modified
+  [=] f   reformatted

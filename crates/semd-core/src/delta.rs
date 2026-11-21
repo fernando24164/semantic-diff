@@ -10,23 +10,28 @@ use crate::{symbol::LineSpan, RepoPath, SymbolId};
 ///
 /// `old`/`new` are local ids within that file side; `None` on one side
 /// means added/removed. Every claim carries `confidence` + `evidence`.
+///
+/// Conventions (M4): `name` and `location` are always `Some` — identity is
+/// explicit, and spans locate the change. A rename is `name` with
+/// `from != to`; a relocation is `location` with `from_path != to_path`
+/// (equal paths mean span info only, never a move claim).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SymbolDelta {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub old: Option<SymbolId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub new: Option<SymbolId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub name: Option<NameChange>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub location: Option<LocationChange>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub signature: Option<SignatureChange>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub body: Option<BodyChange>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub visibility: Option<VisibilityChange>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub order: Option<OrderChange>,
     #[serde(default)]
     pub reformatted: bool,
