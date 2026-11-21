@@ -95,7 +95,12 @@ fn three_dot_without_merge_base_errors() {
     // Disconnected history: a parentless commit in the same object database.
     let orphan = {
         let repo = t.repo();
-        let sig = git2::Signature::now("semd-test", "semd-test@example.com").unwrap();
+        let sig = git2::Signature::new(
+            "semd-test",
+            "semd-test@example.com",
+            &git2::Time::new(1_700_000_000, 0),
+        )
+        .unwrap();
         let empty_id = repo.treebuilder(None).unwrap().write().unwrap();
         let empty_tree = repo.find_tree(empty_id).unwrap();
         repo.commit(None, &sig, &sig, "orphan", &empty_tree, &[])

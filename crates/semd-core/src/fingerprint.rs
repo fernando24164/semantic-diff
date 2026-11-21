@@ -22,7 +22,7 @@ pub struct Fingerprint {
     /// Normalized doc comments (empty hash when there are none).
     pub doc_exact: [u8; 32],
     /// Estimated-Jaccard sketch. `None` when `token_count < 20`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub sketch: Option<MinHash>,
     pub token_count: u32,
 }

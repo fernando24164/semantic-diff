@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "status": { "kind": "moved", "similarity": 1.0 },
+      "symbols": [
+        {
+          "name": { "from": "login", "to": "login" },
+          "location": { "from_path": "src/auth.rs", "to_path": "src/session/auth.rs" },
+          "body": null,
+          "evidence": ["exact_name", "exact_body", "exact_shape"]
+        }
+      ]
+    }
+  ]
+}

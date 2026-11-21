@@ -15,14 +15,32 @@ use std::process::Command;
 use semd_testkit::{assert_subset, load_facts, load_stdout, materialize};
 
 fn main() {
-    let task = std::env::args().nth(1).unwrap_or_else(|| {
-        eprintln!("usage: cargo xtask <ci|test|fixtures|bench>");
+    let mut args = std::env::args().skip(1);
+    let task = args.next().unwrap_or_else(|| {
+        eprintln!("usage: cargo xtask <ci|test|fixtures [--filter <substr>]|bench>");
         std::process::exit(2);
     });
+    // `cargo xtask fixtures --filter rust` only runs fixtures whose path
+    // contains the substring.
+    let mut filter: Option<String> = None;
+    let mut rest: Vec<String> = args.collect();
+    if let Some(pos) = rest.iter().position(|a| a == "--filter") {
+        if pos + 1 < rest.len() {
+            filter = Some(rest.remove(pos + 1));
+            rest.remove(pos);
+        } else {
+            eprintln!("xtask: --filter needs a value");
+            std::process::exit(2);
+        }
+    }
+    if !rest.is_empty() {
+        eprintln!("xtask: unexpected arguments: {}", rest.join(" "));
+        std::process::exit(2);
+    }
     let code = match task.as_str() {
         "ci" => ci(),
         "test" => test(),
-        "fixtures" => fixtures(),
+        "fixtures" => fixtures(filter.as_deref()),
         "bench" => bench(),
         other => {
             eprintln!("xtask: unknown task '{other}'; expected ci|test|fixtures|bench");
@@ -78,7 +96,7 @@ fn ci() -> i32 {
             return code;
         }
     }
-    fixtures()
+    fixtures(None)
 }
 
 fn test() -> i32 {
@@ -90,8 +108,8 @@ fn bench() -> i32 {
     0
 }
 
-/// Rebuild every two-commit fixture and compare binary output.
-fn fixtures() -> i32 {
+/// Rebuild every matching fixture and compare binary output.
+fn fixtures(filter: Option<&str>) -> i32 {
     let root = workspace_root();
     // Make sure the binary under test is fresh.
     if run("cargo", &["build", "-p", "semd-cli"], &root) != 0 {
@@ -101,6 +119,9 @@ fn fixtures() -> i32 {
     let mut cases = Vec::new();
     collect_fixtures(&root.join("fixtures"), &mut cases);
     cases.sort();
+    if let Some(f) = filter {
+        cases.retain(|c| c.to_string_lossy().contains(f));
+    }
     if cases.is_empty() {
         eprintln!("xtask fixtures: no fixtures found under fixtures/");
         return 1;
@@ -156,7 +177,19 @@ fn check_fixture(bin: &Path, case: &Path) -> Result<(), String> {
     // uncommitted files via `worktree/`.
     let worktree_mode = case.join("worktree").is_dir();
     let mut json_args = vec!["--json".to_owned(), "--context".to_owned(), "3".to_owned()];
+    // Raw/human run: raw by default; fixtures may pin `--mode` via a
+    // `mode` file (M4 semantic fixtures).
+    let mode = std::fs::read_to_string(case.join("mode"))
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_else(|_| "raw".to_owned());
+    if mode != "raw" && mode != "semantic" && mode != "stat" {
+        return Err(format!(
+            "unsupported fixture mode '{mode}' (expected raw|semantic|stat)"
+        ));
+    }
     let mut raw_args = vec![
+        "--mode".to_owned(),
+        mode,
         "--theme".to_owned(),
         "mono".to_owned(),
         "--width".to_owned(),

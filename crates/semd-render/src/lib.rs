@@ -2,27 +2,25 @@
 //! [`ChangeSet`](semd_core::ChangeSet), [`RenderOptions`] and a writer;
 //! they never touch git or the filesystem.
 //!
-//! M1 implements `raw`, `stat` and `json`. `semantic`, side-by-side and
-//! word-level highlighting arrive in M4/M5.
+//! `raw`, `stat`, `json` and `semantic` are implemented; side-by-side and
+//! word-level highlighting arrive in M5.
 
 #![forbid(unsafe_code)]
 
 pub mod json;
 pub mod layout;
 pub mod raw;
+pub mod semantic;
 pub mod stat;
 pub mod theme;
 
-mod semantic;
 mod side_by_side;
 mod word_diff;
 
 use semd_core::ChangeSet;
 
 pub use theme::{ColorChoice, Theme};
-
-/// Which renderer to use. `Semantic` is accepted by the CLI parser but
-/// rejected at render time until M4.
+/// Which renderer to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderMode {
     Raw,
@@ -46,12 +44,9 @@ pub struct RenderOptions {
     pub context: usize,
 }
 
-/// Render errors: only I/O/serialization can fail. Unimplemented modes are
-/// a usage error surfaced by the CLI as exit 2.
+/// Render errors: only I/O/serialization can fail.
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {
-    #[error("semantic mode is not implemented until M4; use --raw, --stat or --json")]
-    SemanticNotImplemented,
     #[error("side-by-side view is not implemented until M5")]
     SideBySideNotImplemented,
     #[error("i/o error while rendering: {0}")]
@@ -79,6 +74,6 @@ pub fn render(
             writeln!(out, "{text}")?;
             Ok(())
         }
-        RenderMode::Semantic => Err(RenderError::SemanticNotImplemented),
+        RenderMode::Semantic => semantic::render_semantic(cs, opts, out),
     }
 }

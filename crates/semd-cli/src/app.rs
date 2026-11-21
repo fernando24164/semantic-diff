@@ -2,7 +2,6 @@
 
 use std::io::IsTerminal as _;
 
-use semd_core::{ChangeSet, Summary};
 use semd_git::{DiffRequest, Repo, RevSpec};
 use semd_render::{layout, theme, RenderError, RenderMode, RenderOptions};
 
@@ -66,14 +65,39 @@ fn run_diff(args: DiffArgs) -> i32 {
         Ok(f) => f,
         Err(e) => return fail(&e.to_string()),
     };
-    let changeset = ChangeSet {
-        schema_version: 1,
-        base: resolved.base_rev,
-        head: resolved.head_rev,
-        summary: Summary::from_files(&files),
-        files,
-        warnings: Vec::new(),
-    };
+
+    // Assemble analysis inputs: commit/index sides from the ODB, worktree
+    // files from disk. Unreadable sides fail that file softly.
+    let mut inputs = Vec::with_capacity(files.len());
+    for change in files {
+        let old_text = change
+            .old
+            .as_ref()
+            .and_then(|r| read_blob_lossy(&repo, &r.blob));
+        let new_text = match &resolved.head {
+            semd_git::Target::Worktree => change
+                .new
+                .as_ref()
+                .and_then(|r| read_worktree_lossy(repo.workdir(), &r.path)),
+            _ => change
+                .new
+                .as_ref()
+                .and_then(|r| read_blob_lossy(&repo, &r.blob)),
+        };
+        inputs.push(semd_analyze::FileInput {
+            change,
+            old_text,
+            new_text,
+        });
+    }
+    let changeset = semd_analyze::analyze(
+        semd_analyze::RawDiff {
+            base: resolved.base_rev,
+            head: resolved.head_rev,
+            files: inputs,
+        },
+        &config,
+    );
 
     let stdout_is_tty = std::io::stdout().is_terminal();
     let color_enabled = theme::resolve_color(
@@ -106,9 +130,6 @@ fn run_diff(args: DiffArgs) -> i32 {
     let mut out = anstream::AutoStream::new(std::io::stdout(), stream_choice).lock();
     match semd_render::render(&changeset, &opts, &mut out) {
         Ok(()) => {}
-        Err(RenderError::SemanticNotImplemented) => {
-            return fail("semantic mode is not implemented until M4; use --raw, --stat or --json");
-        }
         Err(RenderError::SideBySideNotImplemented) => return fail("not implemented until M5"),
         Err(RenderError::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {
             return exit::SUCCESS
@@ -180,6 +201,25 @@ fn resolve_mode(args: &DiffArgs) -> Result<RenderMode, String> {
 
 fn stdout_tty_width() -> Option<usize> {
     terminal_size::terminal_size().map(|(w, _)| w.0 as usize)
+}
+
+/// Read a blob as lossy UTF-8. `None` on ODB errors (the file keeps its
+/// hunks; analysis degrades to unparsed).
+fn read_blob_lossy(repo: &semd_git::Repo, blob: &semd_core::BlobId) -> Option<String> {
+    repo.read_blob(blob)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Read a worktree file as lossy UTF-8. `None` when unreadable.
+fn read_worktree_lossy(
+    workdir: Option<&std::path::Path>,
+    path: &semd_core::RepoPath,
+) -> Option<String> {
+    let root = workdir?;
+    std::fs::read(root.join(&path.0))
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Debug command: dump the extracted symbol tree for one commit revision.

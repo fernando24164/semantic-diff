@@ -2,7 +2,8 @@
   "files": [
     {
       "status": { "kind": "added" },
-      "new": { "path": "scratch.txt" }
+      "new": { "path": "scratch.txt" },
+      "analysis": { "state": "skipped", "reason": "unsupported_language" }
     }
   ]
 }

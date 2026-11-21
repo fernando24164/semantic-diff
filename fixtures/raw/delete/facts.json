@@ -2,7 +2,8 @@
   "files": [
     {
       "status": { "kind": "deleted" },
-      "old": { "path": "gone.txt" }
+      "old": { "path": "gone.txt" },
+      "analysis": { "state": "skipped", "reason": "unsupported_language" }
     }
   ]
 }

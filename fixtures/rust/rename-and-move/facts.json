@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "status": { "kind": "renamed" },
+      "symbols": [
+        {
+          "name": { "from": "parse_jwt", "to": "parse_token" },
+          "location": { "from_path": "src/auth.rs", "to_path": "src/session.rs" },
+          "body": null,
+          "evidence": ["exact_body", "exact_shape"]
+        }
+      ]
+    }
+  ]
+}

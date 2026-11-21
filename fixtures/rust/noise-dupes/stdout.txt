@@ -1,0 +1,9 @@
+  semantic diff  065aca7...848516f
+  1 file changed   +2 -2
+  files:   1 modified
+  symbols: 2 added · 2 removed
+  lib.rs   modified
+  [-] get_a   removed  3 lines
+  [+] get_x   added  3 lines
+  [-] get_b   removed  3 lines
+  [+] get_y   added  3 lines

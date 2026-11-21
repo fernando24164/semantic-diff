@@ -1,0 +1,6 @@
+  semantic diff  1d67e6b...b3eadf9
+  1 file changed   +2 -2
+  files:   1 modified
+  symbols: 1 signature change · 1 body edit
+  lib.rs   modified
+  [s] f   signature+body  +2 -2 · 0% similar

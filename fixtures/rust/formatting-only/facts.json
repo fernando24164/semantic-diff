@@ -1,0 +1,14 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "symbols": [
+        {
+          "name": { "from": "f", "to": "f" },
+          "body": null,
+          "reformatted": true
+        }
+      ]
+    }
+  ]
+}

@@ -9,14 +9,14 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FileChange {
     /// File on the base side. `None` for added files.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub old: Option<FileRef>,
     /// File on the head side. `None` for deleted files.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub new: Option<FileRef>,
     pub status: FileStatus,
     /// Detected language. `None` in M1 (no parsing yet) and for skipped files.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub language: Option<LanguageId>,
     pub analysis: AnalysisState,
     /// Line hunks. Always present for text files, even when semantic

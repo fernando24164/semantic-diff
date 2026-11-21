@@ -47,9 +47,9 @@ pub struct SymbolCounts {
 }
 
 impl Summary {
-    /// Build a summary from file changes. In M1 symbols/block moves are
-    /// always empty, so those counters stay zero and line totals come
-    /// from the hunks.
+    /// Build a summary from file changes. Line totals come from the hunks;
+    /// symbol counters come from the deltas (M4; empty before that). A
+    /// delta may increment several buckets (e.g. renamed + relocated).
     pub fn from_files(files: &[FileChange]) -> Self {
         let mut out = Summary {
             files_changed: files.len() as u32,
@@ -77,6 +77,31 @@ impl Summary {
                     }
                 }
             }
+            for d in &f.symbols {
+                if d.old.is_none() {
+                    out.symbols.added += 1;
+                } else if d.new.is_none() {
+                    out.symbols.removed += 1;
+                }
+                if d.name.as_ref().is_some_and(|n| n.from != n.to) {
+                    out.symbols.renamed += 1;
+                }
+                if d.location
+                    .as_ref()
+                    .is_some_and(|l| l.from_path != l.to_path)
+                {
+                    out.symbols.relocated += 1;
+                }
+                if d.signature.is_some() {
+                    out.symbols.signature_changed += 1;
+                }
+                if d.body.is_some() {
+                    out.symbols.body_changed += 1;
+                }
+                if d.reformatted {
+                    out.symbols.reformatted += 1;
+                }
+            }
             out.block_moves += f.block_moves.len() as u32;
         }
         out
@@ -86,7 +111,7 @@ impl Summary {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Warning {
     pub code: WarningCode,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub path: Option<RepoPath>,
     pub message: String,
 }
