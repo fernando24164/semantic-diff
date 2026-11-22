@@ -1,6 +1,6 @@
 //! Wiring: args → config → `semd-git` → `ChangeSet` → renderer → exit code.
 
-use std::io::IsTerminal as _;
+use std::io::{IsTerminal as _, Write as _};
 
 use semd_git::{DiffRequest, Repo, RevSpec};
 use semd_render::{layout, theme, RenderError, RenderMode, RenderOptions};
@@ -332,35 +332,43 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
         }));
     }
 
-    if args.json {
+    // Lock stdout once and turn a closed pipe (`| head`) into a clean exit
+    // instead of `println!` panicking.
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    let written = if args.json {
         let doc = serde_json::json!({"rev": rev_text, "files": files});
         match serde_json::to_string_pretty(&doc) {
-            Ok(text) => {
-                println!("{text}");
-                exit::SUCCESS
-            }
-            Err(e) => fail(&format!("cannot serialize symbols: {e}")),
+            Ok(text) => writeln!(out, "{text}"),
+            Err(e) => return fail(&format!("cannot serialize symbols: {e}")),
         }
     } else {
-        for file in &files {
-            let path = file["path"].as_str().unwrap_or("?");
-            let symbols = file["symbols"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-            println!("{path} (rust, {} symbols)", symbols.len());
-            for s in symbols {
-                let kind = s["kind"].as_str().unwrap_or("?");
-                let name = s["qualified_name"].as_str().unwrap_or("?");
-                let span = s["span"].as_object();
-                let (start, end) = match span {
-                    Some(o) => (
-                        o.get("start").and_then(|v| v.as_u64()).unwrap_or(0),
-                        o.get("end").and_then(|v| v.as_u64()).unwrap_or(0),
-                    ),
-                    None => (0, 0),
-                };
-                println!("  {kind} {name} [{start}-{end}]");
+        (|| -> std::io::Result<()> {
+            for file in &files {
+                let path = file["path"].as_str().unwrap_or("?");
+                let symbols = file["symbols"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                writeln!(out, "{path} (rust, {} symbols)", symbols.len())?;
+                for s in symbols {
+                    let kind = s["kind"].as_str().unwrap_or("?");
+                    let name = s["qualified_name"].as_str().unwrap_or("?");
+                    let span = s["span"].as_object();
+                    let (start, end) = match span {
+                        Some(o) => (
+                            o.get("start").and_then(|v| v.as_u64()).unwrap_or(0),
+                            o.get("end").and_then(|v| v.as_u64()).unwrap_or(0),
+                        ),
+                        None => (0, 0),
+                    };
+                    writeln!(out, "  {kind} {name} [{start}-{end}]")?;
+                }
             }
-        }
-        exit::SUCCESS
+            Ok(())
+        })()
+    };
+    match written {
+        Ok(()) => exit::SUCCESS,
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => exit::SUCCESS,
+        Err(e) => fail(&format!("cannot write symbols: {e}")),
     }
 }
 

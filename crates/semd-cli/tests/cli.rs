@@ -224,6 +224,42 @@ fn symbols_path_filter() {
 }
 
 #[test]
+fn symbols_broken_pipe_exits_zero() {
+    use std::io::Read as _;
+    use std::process::Stdio;
+
+    let t = TestRepo::init();
+    for i in 0..200 {
+        t.write(
+            &format!("src/f{i}.rs"),
+            &format!("pub fn f{i}() {{}}\n").repeat(50),
+        );
+    }
+    t.commit("base");
+
+    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_semd"))
+        .current_dir(t.path())
+        .args(["symbols", "HEAD", "--json"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn semd");
+    let mut stdout = child.stdout.take().expect("piped stdout");
+    let mut buf = [0u8; 20];
+    stdout.read_exact(&mut buf).expect("read prefix");
+    drop(stdout);
+
+    let output = child.wait_with_output().expect("wait");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
 fn same_command_twice_is_byte_identical() {
     let (t, base, head) = test_repo();
     let run = || {
