@@ -40,6 +40,8 @@ pub fn analyze(diff: RawDiff, config: &semd_core::AnalysisConfig) -> ChangeSet {
         .map(|input| prepare(input.change, input.old_text, input.new_text, config))
         .collect();
 
+    enforce_total_symbol_budget(&mut works, config);
+
     match_files(&mut works, config);
 
     let mut files: Vec<semd_core::FileChange> = works.into_iter().map(|work| work.change).collect();
@@ -53,6 +55,57 @@ pub fn analyze(diff: RawDiff, config: &semd_core::AnalysisConfig) -> ChangeSet {
         files,
         summary,
         warnings: Vec::new(),
+    }
+}
+
+/// Enforce the global symbol budget (ARCH §11): files are visited in
+/// deterministic path order and truncated to the remaining budget; the
+/// file that overflows keeps its raw hunks but loses parsed symbols.
+fn enforce_total_symbol_budget(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
+    let mut order: Vec<usize> = (0..works.len()).collect();
+    order.sort_by_key(|&i| {
+        works[i]
+            .new_path
+            .as_ref()
+            .or(works[i].old_path.as_ref())
+            .map(|p| p.0.clone())
+            .unwrap_or_default()
+    });
+    let mut used = 0usize;
+    for i in order {
+        let count = works[i].old.as_ref().map(|p| p.symbols.len()).unwrap_or(0)
+            + works[i].new.as_ref().map(|p| p.symbols.len()).unwrap_or(0);
+        if used + count <= config.max_total_symbols {
+            used += count;
+            continue;
+        }
+        let remaining = config.max_total_symbols.saturating_sub(used);
+        // Split the remainder across both sides; drop the rest.
+        let mut keep_old = works[i].old.as_ref().map(|p| p.symbols.len()).unwrap_or(0);
+        let mut keep_new = works[i].new.as_ref().map(|p| p.symbols.len()).unwrap_or(0);
+        if keep_old + keep_new > 0 {
+            let half = remaining / 2;
+            keep_old = keep_old.min(half + remaining % 2);
+            keep_new = keep_new.min(remaining.saturating_sub(keep_old));
+        }
+        if let Some(old) = works[i].old.as_mut() {
+            old.symbols.truncate(keep_old);
+        }
+        if let Some(new) = works[i].new.as_mut() {
+            new.symbols.truncate(keep_new);
+        }
+        used = config.max_total_symbols;
+        works[i].change.warnings.push(semd_core::Warning {
+            code: semd_core::WarningCode::TooLarge,
+            path: works[i]
+                .new_path
+                .clone()
+                .or_else(|| works[i].old_path.clone()),
+            message: format!(
+                "total symbol budget ({} symbols) exceeded; symbol table truncated",
+                config.max_total_symbols
+            ),
+        });
     }
 }
 
