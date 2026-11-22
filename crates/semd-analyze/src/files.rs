@@ -245,3 +245,127 @@ fn failed(
         new: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use semd_core::{AnalysisConfig, BlobId, FileRef, FileStatus, Hunk, LanguageId};
+
+    fn file_change(old: Option<&str>, new: Option<&str>) -> FileChange {
+        let mk = |path: &str| FileRef {
+            path: RepoPath(path.to_owned()),
+            blob: BlobId([0u8; 20]),
+            byte_len: 10,
+            line_count: 2,
+        };
+        FileChange {
+            old: old.map(mk),
+            new: new.map(mk),
+            status: FileStatus::Modified,
+            language: None,
+            analysis: AnalysisState::Analyzed,
+            hunks: Vec::<Hunk>::new(),
+            symbols: Vec::new(),
+            block_moves: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn lfs_pointer_is_skipped_with_reason() {
+        let change = file_change(Some("model.bin"), Some("model.bin"));
+        let work = prepare(
+            change,
+            Some("version https://git-lfs/spec/v1\noid sha256:abc\n".into()),
+            Some("version https://git-lfs/spec/v1\noid sha256:def\n".into()),
+            &AnalysisConfig::default(),
+        );
+        assert!(matches!(
+            work.change.analysis,
+            AnalysisState::Skipped {
+                reason: SkipReason::LfsPointer
+            }
+        ));
+        assert!(work.old.is_none() && work.new.is_none());
+    }
+
+    #[test]
+    fn unknown_extension_is_unsupported_language() {
+        let change = file_change(Some("notes.txt"), Some("notes.txt"));
+        let work = prepare(
+            change,
+            Some("hello\n".into()),
+            Some("hello world\n".into()),
+            &AnalysisConfig::default(),
+        );
+        assert!(matches!(
+            work.change.analysis,
+            AnalysisState::Skipped {
+                reason: SkipReason::UnsupportedLanguage
+            }
+        ));
+        assert!(work.change.language.is_none());
+    }
+
+    #[test]
+    fn rust_file_records_language() {
+        let change = file_change(Some("src/lib.rs"), Some("src/lib.rs"));
+        let work = prepare(
+            change,
+            Some("fn f() {}\n".into()),
+            Some("fn f() {}\n".into()),
+            &AnalysisConfig::default(),
+        );
+        assert!(matches!(work.change.analysis, AnalysisState::Analyzed));
+        assert_eq!(work.change.language, Some(LanguageId::Rust));
+        assert!(work.old.is_some() && work.new.is_some());
+    }
+
+    #[test]
+    fn disabled_language_is_skipped_but_recorded() {
+        let config = AnalysisConfig {
+            languages: vec![LanguageId::Python],
+            ..AnalysisConfig::default()
+        };
+        let change = file_change(Some("src/lib.rs"), Some("src/lib.rs"));
+        let work = prepare(
+            change,
+            Some("fn f() {}\n".into()),
+            Some("fn f() {}\n".into()),
+            &config,
+        );
+        assert!(matches!(
+            work.change.analysis,
+            AnalysisState::Skipped {
+                reason: SkipReason::UnsupportedLanguage
+            }
+        ));
+        // The language is known even though analysis is disabled.
+        assert_eq!(work.change.language, Some(LanguageId::Rust));
+    }
+
+    #[test]
+    fn deep_nesting_hits_the_cap() {
+        let config = AnalysisConfig {
+            max_nesting_depth: 1,
+            ..AnalysisConfig::default()
+        };
+        let src = "pub mod outer {\n    pub mod inner {\n        pub fn f() {}\n    }\n}\n";
+        let change = file_change(Some("src/lib.rs"), Some("src/lib.rs"));
+        let work = prepare(change, Some(src.into()), Some(src.into()), &config);
+        assert!(matches!(
+            work.change.analysis,
+            AnalysisState::Skipped {
+                reason: SkipReason::TooLarge
+            }
+        ));
+        assert!(work.old.is_none() && work.new.is_none());
+    }
+
+    #[test]
+    fn nesting_depth_counts_parent_chains() {
+        let src = "pub mod outer {\n    pub mod inner {\n        pub fn f() {}\n    }\n}\n";
+        let parsed = semd_parse::langs::rust::extract(src).expect("parse");
+        assert!(max_nesting_depth(&parsed) >= 3);
+    }
+}

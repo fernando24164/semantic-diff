@@ -240,3 +240,102 @@ fn same_command_twice_is_byte_identical() {
     };
     assert_eq!(run(), run());
 }
+
+#[test]
+fn exit_code_reports_changes() {
+    let (t, base, head) = test_repo();
+    // Changes present -> exit 1 with --exit-code.
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--exit-code"])
+        .assert()
+        .code(1);
+    // Same rev -> no changes -> exit 0 even with --exit-code.
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &head, "--to", &head, "--exit-code"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn no_color_matches_mono_theme() {
+    use std::process::Command as StdCommand;
+    let (t, base, head) = test_repo();
+    let mono = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--theme", "mono"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    // NO_COLOR=1 must produce the same bytes as --theme mono.
+    let out = StdCommand::new(assert_cmd::cargo::cargo_bin("semd"))
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head])
+        .env("NO_COLOR", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(out.stdout, mono);
+}
+
+#[test]
+fn color_always_emits_ansi() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--color", "always"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(
+        out.windows(2).any(|w| w == b"\x1b["),
+        "expected ANSI escapes with --color always"
+    );
+}
+
+#[test]
+fn lang_filter_disables_rust_analysis() {
+    let (t, base, head) = test_repo();
+    // a.txt is not Rust either way; use a Rust repo instead.
+    let r = TestRepo::init();
+    r.write("lib.rs", "fn f() {}\n");
+    let b = r.commit("base");
+    r.write("lib.rs", "fn g() {}\n");
+    let h = r.commit("head");
+    let out = semd()
+        .current_dir(r.path())
+        .args([
+            "--from",
+            &b,
+            "--to",
+            &h,
+            "--json-compact",
+            "--lang",
+            "python",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["files"][0]["analysis"]["state"], "skipped");
+    assert_eq!(value["files"][0]["language"], "rust");
+    let _ = (t, base, head);
+}
+
+#[test]
+fn lang_rejects_unknown_language() {
+    let (t, base, head) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--lang", "klingon"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("unknown language"));
+}

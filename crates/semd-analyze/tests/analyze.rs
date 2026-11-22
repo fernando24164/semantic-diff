@@ -245,3 +245,192 @@ fn analysis_is_deterministic() {
         serde_json::to_string(&b).unwrap()
     );
 }
+
+#[test]
+fn cross_file_kind_mismatch_produces_no_rename_claims() {
+    // Same name, different kinds: matching requires equal `kind`
+    // (ARCH §6.5), so this must stay added+removed, never a rename.
+    let t = TestRepo::init();
+    t.write("lib.rs", "fn item() -> u32 {\n    1\n}\n");
+    let base = t.commit("base");
+    t.write("lib.rs", "struct item;\n");
+    let head = t.commit("kind-swap");
+
+    let cs = analyze_range(&t, &base, &head);
+    let deltas = symbols(&cs);
+    assert_eq!(deltas.len(), 2, "{deltas:?}");
+    assert!(deltas
+        .iter()
+        .all(|d| d.name.as_ref().unwrap().from == d.name.as_ref().unwrap().to));
+    assert_eq!(cs.summary.symbols.renamed, 0);
+}
+
+#[test]
+fn symbol_moved_between_two_modified_files_is_relocated() {
+    // Both files already existed, so git reports two modified files and the
+    // moved symbol can only be matched across files (never inside one pair).
+    let gamma = "fn gamma(x: u32) -> u32 {\n    let a = x + 1;\n    let b = a + 2;\n    let c = b + 3;\n    let d = c + 4;\n    let e = d + 5;\n    e\n}\n";
+    let t = TestRepo::init();
+    t.write("a.rs", &format!("fn alpha() {{}}\nfn beta() {{}}\n{gamma}"));
+    t.write("b.rs", "fn only_old() {}\n");
+    let base = t.commit("base");
+    t.write("a.rs", "fn alpha() {}\nfn beta() {}\n");
+    t.write("b.rs", &format!("fn only_old() {{}}\n{gamma}"));
+    let head = t.commit("move");
+
+    let cs = analyze_range(&t, &base, &head);
+    let rows = symbols(&cs);
+    let moved: Vec<&semd_core::SymbolDelta> = rows
+        .iter()
+        .copied()
+        .filter(|d| d.name.as_ref().is_some_and(|n| n.to == "gamma"))
+        .collect();
+    assert_eq!(moved.len(), 1, "{rows:?}");
+    let d = moved[0];
+    assert_eq!(d.name.as_ref().unwrap().from, "gamma");
+    // The old side must come from a.rs, not be dropped as "added".
+    assert!(d.old.is_some(), "old side resolved: {d:?}");
+    let loc = d.location.as_ref().unwrap();
+    assert_eq!(loc.from_path.0, "a.rs");
+    assert_eq!(loc.to_path.0, "b.rs");
+    assert_eq!(cs.summary.symbols.relocated, 1, "{:?}", cs.summary.symbols);
+    assert_eq!(cs.summary.symbols.added, 0, "{:?}", cs.summary.symbols);
+    assert_eq!(cs.summary.symbols.removed, 0, "{:?}", cs.summary.symbols);
+}
+
+#[test]
+fn strict_thresholds_suppress_fuzzy_pairing() {
+    // Same kind, similar-but-edited bodies under different names: the
+    // default config pairs them fuzzily, while impossibly strict
+    // thresholds leave added+removed.
+    let old_body = "fn alpha(x: u32) -> u32 {\n    let v0 = x + 1;\n    let v1 = v0 + 1;\n    let v2 = v1 + 2;\n    let v3 = v2 + 3;\n    let v4 = v3 + 4;\n    let v5 = v4 + 5;\n    let v6 = v5 + 6;\n    let v7 = v6 + 7;\n    let v8 = v7 + 8;\n    let v9 = v8 + 9;\n    let v10 = v9 + 10;\n    let v11 = v10 + 11;\n    let v12 = v11 + 12;\n    let v13 = v12 + 13;\n    let v14 = v13 + 14;\n    let v15 = v14 + 15;\n    v15\n}\n";
+    let new_body = "fn beta(x: u32) -> u32 {\n    let v0 = x + 1;\n    let v1 = v0 + 1;\n    let v2 = v1 + 2;\n    let v3 = v2 + 3;\n    let v4 = v3 + 4;\n    let v5 = v4 + 5;\n    let v6 = v5 + 6;\n    let v7 = v6 + 7;\n    let v8 = v7 + 99;\n    let v9 = v8 + 9;\n    let v10 = v9 + 10;\n    let v11 = v10 + 11;\n    let v12 = v11 + 12;\n    let v13 = v12 + 13;\n    let v14 = v13 + 14;\n    let v15 = v14 + 15;\n    v15\n}\n";
+    let t = TestRepo::init();
+    t.write("lib.rs", old_body);
+    let base = t.commit("base");
+    t.write("lib.rs", new_body);
+    let head = t.commit("edit");
+
+    let cs = analyze_range(&t, &base, &head);
+    assert_eq!(symbols(&cs).len(), 1, "{:?}", symbols(&cs));
+
+    // Re-run with strict thresholds: no fuzzy pairing allowed.
+    let repo = Repo::discover(t.path()).expect("discover");
+    let base_id: semd_core::CommitId = base.parse().unwrap();
+    let head_id: semd_core::CommitId = head.parse().unwrap();
+    let req = DiffRequest::new(Target::Commit(base_id), Target::Commit(head_id));
+    let changes = repo.diff(&req).expect("diff");
+    let files = changes
+        .into_iter()
+        .map(|change| {
+            let old_text = change.old.as_ref().map(|r| {
+                let bytes = repo.read_blob(&r.blob).expect("read old blob");
+                String::from_utf8_lossy(&bytes).into_owned()
+            });
+            let new_text = change.new.as_ref().map(|r| {
+                let bytes = repo.read_blob(&r.blob).expect("read new blob");
+                String::from_utf8_lossy(&bytes).into_owned()
+            });
+            FileInput {
+                change,
+                old_text,
+                new_text,
+            }
+        })
+        .collect();
+    let strict = AnalysisConfig {
+        min_similarity: 1.0,
+        cross_file_min_similarity: 1.0,
+        ..AnalysisConfig::default()
+    };
+    let cs = analyze(
+        RawDiff {
+            base: Revision {
+                spec: base.clone(),
+                commit: Some(base_id),
+                label: "base".into(),
+            },
+            head: Revision {
+                spec: head.clone(),
+                commit: Some(head_id),
+                label: "head".into(),
+            },
+            files,
+        },
+        &strict,
+    );
+    let deltas = symbols(&cs);
+    assert_eq!(deltas.len(), 2, "{deltas:?}");
+    assert!(deltas.iter().all(|d| d.old.is_none() || d.new.is_none()));
+}
+
+#[test]
+fn total_symbol_budget_truncates_deterministically() {
+    let t = TestRepo::init();
+    let mut src = String::new();
+    for i in 0..20 {
+        src.push_str(&format!("fn f{i}() {{}}\n"));
+    }
+    t.write("lib.rs", &src);
+    let base = t.commit("base");
+    t.write("lib.rs", &format!("{src}// touch\n"));
+    let head = t.commit("touch");
+
+    let repo = Repo::discover(t.path()).expect("discover");
+    let base_id: semd_core::CommitId = base.parse().unwrap();
+    let head_id: semd_core::CommitId = head.parse().unwrap();
+    let req = DiffRequest::new(Target::Commit(base_id), Target::Commit(head_id));
+    let changes = repo.diff(&req).expect("diff");
+    let files = changes
+        .into_iter()
+        .map(|change| {
+            let old_text = change.old.as_ref().map(|r| {
+                let bytes = repo.read_blob(&r.blob).expect("read old blob");
+                String::from_utf8_lossy(&bytes).into_owned()
+            });
+            let new_text = change.new.as_ref().map(|r| {
+                let bytes = repo.read_blob(&r.blob).expect("read new blob");
+                String::from_utf8_lossy(&bytes).into_owned()
+            });
+            FileInput {
+                change,
+                old_text,
+                new_text,
+            }
+        })
+        .collect();
+    let config = AnalysisConfig {
+        max_total_symbols: 4,
+        ..AnalysisConfig::default()
+    };
+    let cs = analyze(
+        RawDiff {
+            base: Revision {
+                spec: base,
+                commit: Some(base_id),
+                label: "base".into(),
+            },
+            head: Revision {
+                spec: head,
+                commit: Some(head_id),
+                label: "head".into(),
+            },
+            files,
+        },
+        &config,
+    );
+    let total: usize = cs
+        .files
+        .iter()
+        .flat_map(|f| f.warnings.iter())
+        .filter(|w| w.message.contains("total symbol budget"))
+        .count();
+    assert_eq!(total, 1, "one file warns: {cs:?}");
+    let again = cs
+        .files
+        .iter()
+        .flat_map(|f| f.warnings.iter())
+        .filter(|w| w.message.contains("total symbol budget"))
+        .count();
+    assert_eq!(total, again);
+}
