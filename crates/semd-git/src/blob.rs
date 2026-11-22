@@ -29,12 +29,12 @@ pub(crate) fn oid_to_blob(oid: &git2::Oid) -> Result<BlobId, GitError> {
 }
 
 /// Count display lines: newlines, plus a trailing partial line.
-pub(crate) fn count_lines(text: &str) -> u32 {
-    if text.is_empty() {
+pub(crate) fn count_lines(bytes: &[u8]) -> u32 {
+    if bytes.is_empty() {
         return 0;
     }
-    let mut n = text.bytes().filter(|&b| b == b'\n').count() as u32;
-    if !text.ends_with('\n') {
+    let mut n = bytes.iter().filter(|&&b| b == b'\n').count() as u32;
+    if !bytes.ends_with(b"\n") {
         n += 1;
     }
     n

@@ -70,20 +70,29 @@ impl super::Repo {
                 continue;
             }
             let oid = git2::Oid::from_bytes(&blob.0).map_err(|_| GitError::Sha256Unsupported)?;
-            let bytes = self
+            // Header only: an oversize blob never enters memory.
+            let (size, _) = self
                 .inner
-                .find_blob(oid)
+                .odb()
                 .map_err(GitError::from)?
-                .content()
-                .to_vec();
-            if (bytes.len() as u64) > max_bytes {
+                .read_header(oid)
+                .map_err(GitError::from)?;
+            if (size as u64) > max_bytes {
                 out.push(TreeEntry {
                     path,
                     blob,
                     bytes: None,
                     skip: Some(TreeSkip::TooLarge),
                 });
-            } else if sniff_binary(&bytes) {
+                continue;
+            }
+            let bytes = self
+                .inner
+                .find_blob(oid)
+                .map_err(GitError::from)?
+                .content()
+                .to_vec();
+            if sniff_binary(&bytes) {
                 out.push(TreeEntry {
                     path,
                     blob,

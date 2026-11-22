@@ -70,19 +70,26 @@ fn run_diff(args: DiffArgs) -> i32 {
     // files from disk. Unreadable sides fail that file softly.
     let mut inputs = Vec::with_capacity(files.len());
     for change in files {
-        let old_text = change
-            .old
-            .as_ref()
-            .and_then(|r| read_blob_lossy(&repo, &r.blob));
-        let new_text = match &resolved.head {
-            semd_git::Target::Worktree => change
-                .new
+        // Skipped/failed files are not analyzed; don't read their content again.
+        let (old_text, new_text) = if matches!(change.analysis, semd_core::AnalysisState::Analyzed)
+        {
+            let old_text = change
+                .old
                 .as_ref()
-                .and_then(|r| read_worktree_lossy(repo.workdir(), &r.path)),
-            _ => change
-                .new
-                .as_ref()
-                .and_then(|r| read_blob_lossy(&repo, &r.blob)),
+                .and_then(|r| read_blob_lossy(&repo, &r.blob));
+            let new_text = match &resolved.head {
+                semd_git::Target::Worktree => change
+                    .new
+                    .as_ref()
+                    .and_then(|r| read_worktree_lossy(repo.workdir(), &r.path)),
+                _ => change
+                    .new
+                    .as_ref()
+                    .and_then(|r| read_blob_lossy(&repo, &r.blob)),
+            };
+            (old_text, new_text)
+        } else {
+            (None, None)
         };
         inputs.push(semd_analyze::FileInput {
             change,

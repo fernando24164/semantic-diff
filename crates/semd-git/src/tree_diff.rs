@@ -212,6 +212,59 @@ impl Repo {
         let need_old = status != FileStatus::Added;
         let need_new = status != FileStatus::Deleted;
 
+        // Check sizes before reading so an oversize blob never enters memory.
+        let old_size = if need_old {
+            match self.old_side_size(delta) {
+                Ok(n) => n,
+                Err(e) => return Ok(failed_file(status, warn_path, e.to_string())),
+            }
+        } else {
+            0
+        };
+        let new_size = if need_new {
+            match self.new_side_size(delta, head) {
+                Ok(n) => n,
+                Err(e) => return Ok(failed_file(status, warn_path, e.to_string())),
+            }
+        } else {
+            0
+        };
+        if old_size > req.max_file_bytes || new_size > req.max_file_bytes {
+            let old_blob = match old_side_blob(delta) {
+                Ok(b) => b,
+                Err(e) => return Ok(failed_file(status, warn_path, e.to_string())),
+            };
+            let new_blob = match new_side_blob(delta, head, &None, self.inner.workdir()) {
+                Ok(b) => b,
+                Err(e) => return Ok(failed_file(status, warn_path, e.to_string())),
+            };
+            let status = with_rename(
+                status,
+                rename_kind,
+                byte_similarity(&old_blob, &new_blob, old_size, new_size),
+            );
+            return Ok(FileChange {
+                old: file_ref(old_path, old_blob, old_size, &None),
+                new: file_ref(new_path, new_blob, new_size, &None),
+                status,
+                language: None,
+                analysis: AnalysisState::Skipped {
+                    reason: SkipReason::TooLarge,
+                },
+                hunks: Vec::new(),
+                symbols: Vec::new(),
+                block_moves: Vec::new(),
+                warnings: vec![Warning {
+                    code: WarningCode::TooLarge,
+                    path: warn_path,
+                    message: format!(
+                        "file exceeds max_file_bytes ({} bytes); content not shown",
+                        req.max_file_bytes
+                    ),
+                }],
+            });
+        }
+
         // Read both sides. Failures are per-file, never fatal.
         let old_bytes = if need_old {
             match self.read_old_side(delta) {
@@ -233,7 +286,7 @@ impl Repo {
         let old_len = old_bytes.as_ref().map(|b| b.len() as u64).unwrap_or(0);
         let new_len = new_bytes.as_ref().map(|b| b.len() as u64).unwrap_or(0);
         let old_blob = old_side_blob(delta)?;
-        let new_blob = new_side_blob(delta, head, &new_bytes)?;
+        let new_blob = new_side_blob(delta, head, &new_bytes, self.inner.workdir())?;
 
         // Size cap, either side.
         if old_len > req.max_file_bytes || new_len > req.max_file_bytes {
@@ -339,6 +392,40 @@ impl Repo {
             block_moves: Vec::new(),
             warnings,
         })
+    }
+
+    /// Byte size of the base-side blob from the ODB header (no content read).
+    fn old_side_size(&self, delta: &git2::DiffDelta<'_>) -> Result<u64, GitError> {
+        let id = delta.old_file().id();
+        if id.is_zero() {
+            return Ok(0);
+        }
+        self.odb_blob_size(id)
+    }
+
+    /// Byte size of the head side: ODB header for commits/index, stat size
+    /// for the worktree (libgit2 fills it without reading content).
+    fn new_side_size(&self, delta: &git2::DiffDelta<'_>, head: &Target) -> Result<u64, GitError> {
+        match head {
+            Target::Commit(_) | Target::Index => {
+                let id = delta.new_file().id();
+                if id.is_zero() {
+                    return Ok(0);
+                }
+                self.odb_blob_size(id)
+            }
+            Target::Worktree => Ok(delta.new_file().size()),
+        }
+    }
+
+    fn odb_blob_size(&self, id: git2::Oid) -> Result<u64, GitError> {
+        let (size, _) = self
+            .inner
+            .odb()
+            .map_err(GitError::from)?
+            .read_header(id)
+            .map_err(GitError::from)?;
+        Ok(size as u64)
     }
 
     /// Read the base side of a delta from the object database.
@@ -639,6 +726,7 @@ fn new_side_blob(
     delta: &git2::DiffDelta<'_>,
     head: &Target,
     bytes: &Option<Vec<u8>>,
+    workdir: Option<&Path>,
 ) -> Result<Option<BlobId>, GitError> {
     match head {
         Target::Commit(_) | Target::Index => {
@@ -650,7 +738,24 @@ fn new_side_blob(
         }
         Target::Worktree => match bytes {
             Some(b) => hash_worktree_bytes(b).map(Some),
-            None => Ok(None),
+            None => {
+                // Content was skipped (too large): hash the file from disk
+                // without loading it into memory. A missing side has no blob.
+                if !delta.new_file().exists() {
+                    return Ok(None);
+                }
+                let rel = delta
+                    .new_file()
+                    .path()
+                    .ok_or_else(|| GitError::UnreadableFile {
+                        path: "<unknown>".into(),
+                        message: "delta has no head path".into(),
+                    })?;
+                let workdir = workdir.ok_or(GitError::NoWorktree)?;
+                let oid = git2::Oid::hash_file(git2::ObjectType::Blob, workdir.join(rel))
+                    .map_err(GitError::from)?;
+                oid_to_blob(&oid).map(Some)
+            }
         },
     }
 }
@@ -664,11 +769,8 @@ fn file_ref(
     let path = path?;
     // Bytes are present exactly when the ref exists, except for skipped
     // (binary/too-large) files where refs are still built; count lines
-    // from decoded text only when available.
-    let line_count = bytes
-        .as_deref()
-        .map(|b| count_lines(&String::from_utf8_lossy(b)))
-        .unwrap_or(0);
+    // from raw bytes when available (no lossy String copy).
+    let line_count = bytes.as_deref().map(count_lines).unwrap_or(0);
     Some(FileRef {
         path,
         blob: blob?,

@@ -286,6 +286,32 @@ fn oversize_files_are_skipped_with_reason() {
 }
 
 #[test]
+fn oversize_worktree_file_is_skipped_without_reading_content() {
+    let t = TestRepo::init();
+    t.write("big.txt", "x\n");
+    t.commit("base");
+    let big = "y\n".repeat(10_000);
+    t.write("big.txt", &big);
+
+    let repo = open(&t);
+    let mut req = DiffRequest::new(
+        Target::Commit(t.sha("HEAD").parse().unwrap()),
+        Target::Worktree,
+    );
+    req.max_file_bytes = 100;
+    let files = repo.diff(&req).expect("diff");
+    assert_eq!(files.len(), 1);
+    assert!(matches!(
+        files[0].analysis,
+        AnalysisState::Skipped {
+            reason: SkipReason::TooLarge
+        }
+    ));
+    let new = files[0].new.as_ref().expect("new ref kept");
+    assert_eq!(new.byte_len, big.len() as u64);
+}
+
+#[test]
 fn same_command_twice_is_byte_identical() {
     let (t, base, head) = two_commits();
     let first = commit_range(&t, &base, &head);
