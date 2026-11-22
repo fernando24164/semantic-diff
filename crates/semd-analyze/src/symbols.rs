@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use semd_core::{
     round3, BodyChange, Evidence, Hunk, LineSpan, LocationChange, NameChange, OrderChange,
-    SignatureChange, Symbol, SymbolDelta, SymbolId, VisibilityChange,
+    SignatureChange, Symbol, SymbolDelta, VisibilityChange,
 };
 
 use crate::{
@@ -41,16 +41,16 @@ pub fn match_files(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
             by_file.entry(p.file).or_default().push(k);
         }
         for (file, keys) in by_file {
-            let old_syms = &works[file]
-                .old
-                .as_ref()
-                .expect("within-file pair has old")
-                .symbols;
-            let new_syms = &works[file]
-                .new
-                .as_ref()
-                .expect("within-file pair has new")
-                .symbols;
+            // Within-file pairs require both sides parsed; anything else
+            // means stale pool data, so skip ordering for that file.
+            let Some(old_parsed) = works[file].old.as_ref() else {
+                continue;
+            };
+            let Some(new_parsed) = works[file].new.as_ref() else {
+                continue;
+            };
+            let old_syms = &old_parsed.symbols;
+            let new_syms = &new_parsed.symbols;
             let mut by_old = keys.clone();
             let mut by_new = keys.clone();
             by_old.sort_by_key(|&k| old_syms[within[k].old_idx].span.start);
@@ -81,6 +81,7 @@ pub fn match_files(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
             .cloned();
         if let Some(delta) = build_delta(
             work,
+            work,
             Some(pair.old_idx),
             Some(pair.new_idx),
             pair.evidence,
@@ -91,16 +92,19 @@ pub fn match_files(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
         }
     }
     for pair in cross {
-        if let Some(delta) = build_delta(
-            &works[pair.file],
+        let delta = build_delta(
+            &works[pair.old_file],
+            &works[pair.new_file],
             pair.old_idx,
             pair.new_idx,
             pair.evidence,
             pair.fuzzy,
             None,
-        ) {
-            let file = pair.file;
-            works[file].change.symbols.push(delta);
+        );
+        if let Some(delta) = delta {
+            // The destination file owns the row; its hunks are the ones the
+            // renderer shows under that file.
+            works[pair.new_file].change.symbols.push(delta);
         }
     }
     // Residual pool entries became added/removed inside match_across_files
@@ -111,8 +115,13 @@ pub fn match_files(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
 }
 
 /// A matched pair (within-file or cross-file).
+///
+/// The two sides may live in different files, so each carries its own file
+/// index: `old_idx` indexes `old_file`'s symbols, `new_idx` indexes
+/// `new_file`'s. The delta renders under `new_file`.
 struct Pair {
-    file: usize,
+    old_file: usize,
+    new_file: usize,
     old_idx: Option<usize>,
     new_idx: Option<usize>,
     evidence: Vec<Evidence>,
@@ -133,6 +142,17 @@ struct PoolSym {
     file: usize,
     old_idx: Option<usize>,
     new_idx: Option<usize>,
+}
+
+/// Look up a pooled symbol. Pool entries are built from successfully parsed
+/// sides, so `None` only happens on stale indices; callers skip the pair.
+fn pool_sym(works: &[FileWork], file: usize, old_side: bool, idx: usize) -> Option<&Symbol> {
+    let work = works.get(file)?;
+    if old_side {
+        work.old.as_ref()?.symbols.get(idx)
+    } else {
+        work.new.as_ref()?.symbols.get(idx)
+    }
 }
 
 fn scope_of(qualified: &str) -> &str {
@@ -473,25 +493,31 @@ fn match_across_files(
 
     let mut out: Vec<Pair> = Vec::new();
     for (oi, ni, evidence, fuzzy) in pairs {
+        // The delta renders under the file that owns the NEW side; the old
+        // side is read from the file that owns it (they differ for a move).
         out.push(Pair {
-            file: news[ni].0,
+            old_file: olds[oi].0,
+            new_file: news[ni].0,
             old_idx: Some(olds[oi].1),
             new_idx: Some(news[ni].1),
             evidence,
             fuzzy,
         });
-        // File attribution: the destination file owns the delta, but the
-        // old symbol lives in another file. Deltas render under the file
-        // that owns the NEW side (added side for pure removals: old file).
-        let _ = oi;
     }
     // Residuals → added/removed on their own file.
     for (k, (file, idx)) in olds.iter().enumerate() {
         if !used_old[k] {
             let file_idx = *file;
-            if let Some(delta) =
-                build_delta(&works[file_idx], Some(*idx), None, Vec::new(), None, None)
-            {
+            let delta = build_delta(
+                &works[file_idx],
+                &works[file_idx],
+                Some(*idx),
+                None,
+                Vec::new(),
+                None,
+                None,
+            );
+            if let Some(delta) = delta {
                 works[file_idx].change.symbols.push(delta);
             }
         }
@@ -499,12 +525,18 @@ fn match_across_files(
     for (k, (file, idx)) in news.iter().enumerate() {
         if !used_new[k] {
             let file_idx = *file;
-            if let Some(delta) =
-                build_delta(&works[file_idx], None, Some(*idx), Vec::new(), None, None)
-            {
+            let delta = build_delta(
+                &works[file_idx],
+                &works[file_idx],
+                None,
+                Some(*idx),
+                Vec::new(),
+                None,
+                None,
+            );
+            if let Some(delta) = delta {
                 works[file_idx].change.symbols.push(delta);
             }
-            let _ = idx;
         }
     }
     out
@@ -544,7 +576,8 @@ fn sym_key(
 }
 
 /// Exact-body cross-file pairing. `olds`/`news` are pool entries;
-/// `used_*` and `pairs` use pool positions.
+/// `used_*` and `pairs` use pool positions. Stale pool entries (missing
+/// parse side) are skipped, never panicked on.
 fn exact_body_cross(
     works: &[FileWork],
     olds: &[(usize, usize)],
@@ -554,16 +587,11 @@ fn exact_body_cross(
     limit: usize,
     pairs: &mut Vec<(usize, usize, Vec<Evidence>, Option<f32>)>,
 ) {
-    let sym = |file: usize, old: bool, idx: usize| -> &Symbol {
-        if old {
-            &works[file].old.as_ref().expect("pool old parsed").symbols[idx]
-        } else {
-            &works[file].new.as_ref().expect("pool new parsed").symbols[idx]
-        }
-    };
     let mut groups: BodyGroups = BodyGroups::new();
     for (k, (file, idx)) in olds.iter().enumerate() {
-        let s = sym(*file, true, *idx);
+        let Some(s) = pool_sym(works, *file, true, *idx) else {
+            continue;
+        };
         groups
             .entry((s.kind.clone(), s.fingerprint.body_exact))
             .or_default()
@@ -571,7 +599,9 @@ fn exact_body_cross(
             .push(k);
     }
     for (k, (file, idx)) in news.iter().enumerate() {
-        let s = sym(*file, false, *idx);
+        let Some(s) = pool_sym(works, *file, false, *idx) else {
+            continue;
+        };
         groups
             .entry((s.kind.clone(), s.fingerprint.body_exact))
             .or_default()
@@ -586,22 +616,33 @@ fn exact_body_cross(
                     continue;
                 }
                 let (ofile, oidx) = olds[ok];
-                let osym = sym(ofile, true, oidx);
+                let Some(osym) = pool_sym(works, ofile, true, oidx) else {
+                    continue;
+                };
+                let osym_kind = osym.kind.clone();
+                let osym_name = osym.name.clone();
+                let osym_start = osym.span.start;
                 // Prefer same basename, then same directory, then nearest.
                 let mut cands: Vec<usize> = new_keys
                     .iter()
                     .filter(|&&nk| {
-                        !used_new[nk] && {
-                            let (_, nidx) = news[nk];
-                            let nsym = sym(news[nk].0, false, nidx);
-                            nsym.kind == osym.kind && nsym.name == osym.name
+                        if used_new[nk] {
+                            return false;
+                        }
+                        let (_, nidx) = news[nk];
+                        match pool_sym(works, news[nk].0, false, nidx) {
+                            Some(nsym) => nsym.kind == osym_kind && nsym.name == osym_name,
+                            None => false,
                         }
                     })
                     .copied()
                     .collect();
                 cands.sort_by_key(|&nk| {
                     let (nfile, nidx) = news[nk];
-                    let nsym = sym(nfile, false, nidx);
+                    let (nstart, npath_owned) = match pool_sym(works, nfile, false, nidx) {
+                        Some(nsym) => (nsym.span.start, String::new()),
+                        None => (u32::MAX, String::new()),
+                    };
                     let opath = works[ofile]
                         .old_path
                         .as_ref()
@@ -612,10 +653,11 @@ fn exact_body_cross(
                         .as_ref()
                         .map(|p| p.0.as_str())
                         .unwrap_or("");
+                    let _ = npath_owned;
                     (
                         basename(opath) != basename(npath),
                         dirname(opath) != dirname(npath),
-                        nsym.span.start.abs_diff(osym.span.start),
+                        nstart.abs_diff(osym_start),
                         npath.to_owned(),
                     )
                 });
@@ -623,7 +665,11 @@ fn exact_body_cross(
                     used_old[ok] = true;
                     used_new[nk] = true;
                     let (nfile, nidx) = news[nk];
-                    let nsym = sym(nfile, false, nidx);
+                    let Some(nsym) = pool_sym(works, nfile, false, nidx) else {
+                        used_old[ok] = false;
+                        used_new[nk] = false;
+                        continue;
+                    };
                     let mut evidence = vec![Evidence::ExactName];
                     if nsym.fingerprint.body_exact == osym.fingerprint.body_exact {
                         evidence.push(Evidence::ExactBody);
@@ -644,7 +690,10 @@ fn exact_body_cross(
                 continue;
             }
             let (ofile, oidx) = olds[ok];
-            let osym = sym(ofile, true, oidx);
+            let Some(osym) = pool_sym(works, ofile, true, oidx) else {
+                continue;
+            };
+            let osym_start = osym.span.start;
             let mut cands: Vec<usize> = new_keys
                 .iter()
                 .filter(|&&nk| !used_new[nk])
@@ -652,7 +701,10 @@ fn exact_body_cross(
                 .collect();
             cands.sort_by_key(|&nk| {
                 let (nfile, nidx) = news[nk];
-                let nsym = sym(nfile, false, nidx);
+                let (nstart, nname) = match pool_sym(works, nfile, false, nidx) {
+                    Some(nsym) => (nsym.span.start, nsym.name.clone()),
+                    None => (u32::MAX, String::new()),
+                };
                 let opath = works[ofile]
                     .old_path
                     .as_ref()
@@ -666,16 +718,20 @@ fn exact_body_cross(
                 (
                     basename(opath) != basename(npath),
                     dirname(opath) != dirname(npath),
-                    nsym.span.start.abs_diff(osym.span.start),
+                    nstart.abs_diff(osym_start),
                     npath.to_owned(),
-                    nsym.name.clone(),
+                    nname,
                 )
             });
             if let Some(&nk) = cands.first() {
                 used_old[ok] = true;
                 used_new[nk] = true;
                 let (nfile, nidx) = news[nk];
-                let nsym = sym(nfile, false, nidx);
+                let Some(nsym) = pool_sym(works, nfile, false, nidx) else {
+                    used_old[ok] = false;
+                    used_new[nk] = false;
+                    continue;
+                };
                 let mut evidence = vec![Evidence::ExactBody];
                 if nsym.fingerprint.shape_exact == osym.fingerprint.shape_exact {
                     evidence.push(Evidence::ExactShape);
@@ -690,6 +746,8 @@ fn exact_body_cross(
 }
 
 /// Fuzzy cross-file pairing (≥ cross_file_min_similarity, ratio ≥ 0.8).
+/// Stale pool entries are skipped; sort keys fall back to deterministic
+/// sentinels so a missing side can never panic.
 fn fuzzy_cross(
     works: &[FileWork],
     olds: &[(usize, usize)],
@@ -699,25 +757,22 @@ fn fuzzy_cross(
     config: &semd_core::AnalysisConfig,
     pairs: &mut Vec<(usize, usize, Vec<Evidence>, Option<f32>)>,
 ) {
-    let sym = |file: usize, old: bool, idx: usize| -> &Symbol {
-        if old {
-            &works[file].old.as_ref().expect("pool old parsed").symbols[idx]
-        } else {
-            &works[file].new.as_ref().expect("pool new parsed").symbols[idx]
-        }
-    };
     let mut candidates: Vec<(u32, usize, usize, f32)> = Vec::new();
     for (ok, (ofile, oidx)) in olds.iter().enumerate() {
         if used_old[ok] {
             continue;
         }
-        let osym = sym(*ofile, true, *oidx);
+        let Some(osym) = pool_sym(works, *ofile, true, *oidx) else {
+            continue;
+        };
         let mut compared = 0;
         for (nk, (nfile, nidx)) in news.iter().enumerate() {
             if used_new[nk] || compared >= 200 {
                 continue;
             }
-            let nsym = sym(*nfile, false, *nidx);
+            let Some(nsym) = pool_sym(works, *nfile, false, *nidx) else {
+                continue;
+            };
             if nsym.kind != osym.kind {
                 continue;
             }
@@ -753,12 +808,13 @@ fn fuzzy_cross(
                 .as_ref()
                 .map(|p| p.0.as_str())
                 .unwrap_or("");
-            apath.cmp(bpath).then(
-                sym(af, true, ai)
-                    .span
-                    .start
-                    .cmp(&sym(bf, true, bi).span.start),
-            )
+            let astart = pool_sym(works, af, true, ai)
+                .map(|s| s.span.start)
+                .unwrap_or(u32::MAX);
+            let bstart = pool_sym(works, bf, true, bi)
+                .map(|s| s.span.start)
+                .unwrap_or(u32::MAX);
+            apath.cmp(bpath).then(astart.cmp(&bstart))
         })
     });
     for (_, ok, nk, sim) in candidates {
@@ -767,8 +823,14 @@ fn fuzzy_cross(
             used_new[nk] = true;
             let (ofile, oidx) = olds[ok];
             let (nfile, nidx) = news[nk];
-            let osym = sym(ofile, true, oidx);
-            let nsym = sym(nfile, false, nidx);
+            let (Some(osym), Some(nsym)) = (
+                pool_sym(works, ofile, true, oidx),
+                pool_sym(works, nfile, false, nidx),
+            ) else {
+                used_old[ok] = false;
+                used_new[nk] = false;
+                continue;
+            };
             let mut evidence = vec![Evidence::Fuzzy {
                 similarity: round3(sim),
             }];
@@ -791,31 +853,55 @@ fn dirname(path: &str) -> &str {
     path.rsplit_once('/').map(|(d, _)| d).unwrap_or("")
 }
 
-/// Build one delta. Returns `None` when the pair is identical (no row).
+/// Build one delta from the two sides of a pair. `old_work` owns the old
+/// symbol, `new_work` owns the new one (the same file for within-file
+/// pairs); hunks are read from the file that owns each side, so a cross-file
+/// move counts its deletions in the source file and its additions in the
+/// destination. Returns `None` when the pair is identical (no row) or when a
+/// side index does not resolve (stale pool entry — never a panic).
 fn build_delta(
-    work: &FileWork,
+    old_work: &FileWork,
+    new_work: &FileWork,
     old_idx: Option<usize>,
     new_idx: Option<usize>,
     evidence: Vec<Evidence>,
     fuzzy: Option<f32>,
     order: Option<OrderChange>,
 ) -> Option<SymbolDelta> {
-    let old_sym = old_idx.and_then(|i| work.old.as_ref().map(|p| &p.symbols[i]));
-    let new_sym = new_idx.and_then(|i| work.new.as_ref().map(|p| &p.symbols[i]));
+    let old_sym = match old_idx {
+        Some(i) => old_work.old.as_ref()?.symbols.get(i),
+        None => None,
+    };
+    let new_sym = match new_idx {
+        Some(i) => new_work.new.as_ref()?.symbols.get(i),
+        None => None,
+    };
     // Added symbols live entirely on the new side (and vice versa), so
     // both location ends use that side's path: never a relocation claim.
     let (old_path, new_path) = match (old_sym, new_sym) {
         (None, Some(_)) => {
-            let p = work.new_path.clone().or_else(|| work.old_path.clone())?;
+            let p = new_work
+                .new_path
+                .clone()
+                .or_else(|| new_work.old_path.clone())?;
             (p.clone(), p)
         }
         (Some(_), None) => {
-            let p = work.old_path.clone().or_else(|| work.new_path.clone())?;
+            let p = old_work
+                .old_path
+                .clone()
+                .or_else(|| old_work.new_path.clone())?;
             (p.clone(), p)
         }
         _ => (
-            work.old_path.clone().or_else(|| work.new_path.clone())?,
-            work.new_path.clone().or_else(|| work.old_path.clone())?,
+            old_work
+                .old_path
+                .clone()
+                .or_else(|| old_work.new_path.clone())?,
+            new_work
+                .new_path
+                .clone()
+                .or_else(|| new_work.old_path.clone())?,
         ),
     };
     // NB: `unwrap_or_else`, never `unwrap_or(x?)` — the eager form evaluates
@@ -850,8 +936,10 @@ fn build_delta(
         _ => None,
     };
 
-    let (added_lines, removed_lines) =
-        changed_lines_in_spans(&work.change.hunks, &old_span, &new_span);
+    // Deletions live in the source file's hunks, insertions in the
+    // destination's — the same hunk list for a within-file pair.
+    let added_lines = added_in_span(&new_work.change.hunks, &new_span);
+    let removed_lines = removed_in_span(&old_work.change.hunks, &old_span);
     let body = match (old_sym, new_sym) {
         (Some(o), Some(n)) if o.fingerprint.body_exact != n.fingerprint.body_exact => {
             let similarity =
@@ -887,7 +975,8 @@ fn build_delta(
         && body.is_none()
         && visibility.is_none()
         && order.is_none();
-    let touches = hunk_touches(&work.change.hunks, &old_span, &new_span);
+    let touches = touched_old(&old_work.change.hunks, &old_span)
+        || touched_new(&new_work.change.hunks, &new_span);
     // `reformatted` is a matched pair whose tokens are identical but whose
     // span the raw diff touches (layout/comment-only edit).
     let reformatted = unchanged && touches && old_sym.is_some() && new_sym.is_some();
@@ -910,8 +999,8 @@ fn build_delta(
     };
 
     Some(SymbolDelta {
-        old: old_idx.and_then(|i| old_sym_id(work, true, i)),
-        new: new_idx.and_then(|i| old_sym_id(work, false, i)),
+        old: old_sym.map(|s| s.id),
+        new: new_sym.map(|s| s.id),
         name: Some(NameChange {
             from: from_name,
             to: to_name,
@@ -933,56 +1022,56 @@ fn build_delta(
     })
 }
 
-fn old_sym_id(work: &FileWork, old_side: bool, idx: usize) -> Option<SymbolId> {
-    if old_side {
-        work.old.as_ref().map(|p| p.symbols[idx].id)
-    } else {
-        work.new.as_ref().map(|p| p.symbols[idx].id)
-    }
-}
-
 fn span_height(span: &LineSpan) -> u32 {
     span.end.saturating_sub(span.start) + 1
 }
 
-/// Changed lines attributed to the symbol: added lines whose new number
-/// is inside the new span, removed lines whose old number is inside the
-/// old span.
-fn changed_lines_in_spans(hunks: &[Hunk], old_span: &LineSpan, new_span: &LineSpan) -> (u32, u32) {
-    let mut added = 0;
-    let mut removed = 0;
-    for h in hunks {
-        for l in &h.lines {
-            match l.kind {
-                semd_core::DiffLineKind::Added => {
-                    if l.new_lineno
-                        .is_some_and(|n| n >= new_span.start && n <= new_span.end)
-                    {
-                        added += 1;
-                    }
-                }
-                semd_core::DiffLineKind::Removed => {
-                    if l.old_lineno
-                        .is_some_and(|n| n >= old_span.start && n <= old_span.end)
-                    {
-                        removed += 1;
-                    }
-                }
-                semd_core::DiffLineKind::Context => {}
-            }
-        }
-    }
-    (added, removed)
+/// Added lines whose new-side number falls inside `span`. Read from the
+/// destination file's hunks.
+fn added_in_span(hunks: &[Hunk], span: &LineSpan) -> u32 {
+    hunks
+        .iter()
+        .flat_map(|h| &h.lines)
+        .filter(|l| {
+            l.kind == semd_core::DiffLineKind::Added
+                && l.new_lineno
+                    .is_some_and(|n| n >= span.start && n <= span.end)
+        })
+        .count() as u32
 }
 
-/// True when any hunk line falls inside either span.
-fn hunk_touches(hunks: &[Hunk], old_span: &LineSpan, new_span: &LineSpan) -> bool {
+/// Removed lines whose old-side number falls inside `span`. Read from the
+/// source file's hunks.
+fn removed_in_span(hunks: &[Hunk], span: &LineSpan) -> u32 {
+    hunks
+        .iter()
+        .flat_map(|h| &h.lines)
+        .filter(|l| {
+            l.kind == semd_core::DiffLineKind::Removed
+                && l.old_lineno
+                    .is_some_and(|n| n >= span.start && n <= span.end)
+        })
+        .count() as u32
+}
+
+/// True when any source-side hunk line (context included) falls inside the
+/// old span.
+fn touched_old(hunks: &[Hunk], span: &LineSpan) -> bool {
     hunks.iter().any(|h| {
         h.lines.iter().any(|l| {
             l.old_lineno
-                .is_some_and(|n| n >= old_span.start && n <= old_span.end)
-                || l.new_lineno
-                    .is_some_and(|n| n >= new_span.start && n <= new_span.end)
+                .is_some_and(|n| n >= span.start && n <= span.end)
+        })
+    })
+}
+
+/// True when any destination-side hunk line (context included) falls inside
+/// the new span.
+fn touched_new(hunks: &[Hunk], span: &LineSpan) -> bool {
+    hunks.iter().any(|h| {
+        h.lines.iter().any(|l| {
+            l.new_lineno
+                .is_some_and(|n| n >= span.start && n <= span.end)
         })
     })
 }
