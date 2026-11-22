@@ -944,12 +944,12 @@ fn build_delta(
         _ => None,
     };
 
-    // Deletions live in the source file's hunks, insertions in the
-    // destination's — the same hunk list for a within-file pair.
-    let added_lines = added_in_span(&new_work.change.hunks, &new_span);
-    let removed_lines = removed_in_span(&old_work.change.hunks, &old_span);
     let body = match (old_sym, new_sym) {
         (Some(o), Some(n)) if o.fingerprint.body_exact != n.fingerprint.body_exact => {
+            // Deletions live in the source file's hunks, insertions in the
+            // destination's — the same hunk list for a within-file pair.
+            let added_lines = added_in_span(&new_work.change.hunks, &new_span);
+            let removed_lines = removed_in_span(&old_work.change.hunks, &old_span);
             let similarity =
                 sketch_similarity(&o.fingerprint, &n.fingerprint).unwrap_or_else(|| {
                     line_overlap(
@@ -983,11 +983,13 @@ fn build_delta(
         && body.is_none()
         && visibility.is_none()
         && order.is_none();
-    let touches = touched_old(&old_work.change.hunks, &old_span)
-        || touched_new(&new_work.change.hunks, &new_span);
     // `reformatted` is a matched pair whose tokens are identical but whose
     // span the raw diff touches (layout/comment-only edit).
-    let reformatted = unchanged && touches && old_sym.is_some() && new_sym.is_some();
+    let reformatted = unchanged
+        && old_sym.is_some()
+        && new_sym.is_some()
+        && (touched_old(&old_work.change.hunks, &old_span)
+            || touched_new(&new_work.change.hunks, &new_span));
     // Identical matched pairs produce no row; added/removed always do.
     if old_sym.is_some() && new_sym.is_some() && unchanged && !reformatted {
         return None;
