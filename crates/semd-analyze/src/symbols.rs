@@ -388,14 +388,19 @@ fn fuzzy_pairs(
     pairs: &mut Vec<(usize, usize, Vec<Evidence>, Option<f32>)>,
 ) {
     let mut candidates: Vec<(u32, usize, usize, f32)> = Vec::new();
+    // `used_new` only changes after candidate collection, so the candidate
+    // list and its order are stable for every old symbol.
+    let mut news: Vec<usize> = (0..new_syms.len()).filter(|&n| !used_new[n]).collect();
+    news.sort_by(|&a, &b| {
+        (new_syms[a].span.start, new_syms[a].name.as_str())
+            .cmp(&(new_syms[b].span.start, new_syms[b].name.as_str()))
+    });
     for (o, old_sym) in old_syms.iter().enumerate() {
         if used_old[o] {
             continue;
         }
         let mut compared = 0;
-        let mut news: Vec<usize> = (0..new_syms.len()).filter(|&n| !used_new[n]).collect();
-        news.sort_by_key(|&n| (new_syms[n].span.start, new_syms[n].name.clone()));
-        for n in news {
+        for &n in &news {
             if compared >= 200 {
                 break;
             }
@@ -767,7 +772,10 @@ fn fuzzy_cross(
         };
         let mut compared = 0;
         for (nk, (nfile, nidx)) in news.iter().enumerate() {
-            if used_new[nk] || compared >= 200 {
+            if compared >= 200 {
+                break;
+            }
+            if used_new[nk] {
                 continue;
             }
             let Some(nsym) = pool_sym(works, *nfile, false, *nidx) else {
