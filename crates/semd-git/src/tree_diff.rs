@@ -42,6 +42,8 @@ pub struct DiffRequest {
     pub max_file_bytes: u64,
     /// Total byte budget across the diff (`AnalysisConfig::max_total_bytes`).
     pub max_total_bytes: u64,
+    /// Most diff lines kept per file (`AnalysisConfig::max_diff_lines_per_file`).
+    pub max_diff_lines_per_file: usize,
     /// Context lines kept around each hunk.
     pub context: u32,
 }
@@ -57,6 +59,7 @@ impl DiffRequest {
             rename_threshold: 50,
             max_file_bytes: 2 * 1024 * 1024,
             max_total_bytes: 64 * 1024 * 1024,
+            max_diff_lines_per_file: 100_000,
             context: 3,
         }
     }
@@ -358,12 +361,52 @@ impl Repo {
             }
         }
 
-        let hunks = match (&old_text, &new_text) {
+        let mut hunks = match (&old_text, &new_text) {
             (Some(o), Some(n)) => build_hunks(o, n, req.context as usize),
             (None, Some(n)) => build_hunks("", n, req.context as usize),
             (Some(o), None) => build_hunks(o, "", req.context as usize),
             (None, None) => Vec::new(),
         };
+
+        // Hard diff-line cap (ARCH §11): never hold an unbounded hunk
+        // list in memory. The raw diff stays ground truth up to the cap;
+        // past it the file is skipped with an explicit reason.
+        let diff_lines: usize = hunks.iter().map(|h| h.lines.len()).sum();
+        if diff_lines > req.max_diff_lines_per_file {
+            let path = display_path(&FileChange {
+                old: file_ref(old_path.clone(), old_blob, old_len, &old_bytes),
+                new: file_ref(new_path.clone(), new_blob, new_len, &new_bytes),
+                status,
+                language: None,
+                analysis: AnalysisState::Analyzed,
+                hunks: Vec::new(),
+                symbols: Vec::new(),
+                block_moves: Vec::new(),
+                warnings: Vec::new(),
+            });
+            hunks.clear();
+            warnings.push(Warning {
+                code: WarningCode::TooLarge,
+                path: path.clone().or(warn_path.clone()),
+                message: format!(
+                    "diff exceeds max_diff_lines_per_file ({} lines); content not shown",
+                    req.max_diff_lines_per_file
+                ),
+            });
+            return Ok(FileChange {
+                old: file_ref(old_path, old_blob, old_len, &old_bytes),
+                new: file_ref(new_path, new_blob, new_len, &new_bytes),
+                status,
+                language: None,
+                analysis: AnalysisState::Skipped {
+                    reason: SkipReason::TooLarge,
+                },
+                hunks,
+                symbols: Vec::new(),
+                block_moves: Vec::new(),
+                warnings,
+            });
+        }
 
         let old_fr = file_ref(old_path, old_blob, old_len, &old_bytes);
         let new_fr = file_ref(new_path, new_blob, new_len, &new_bytes);

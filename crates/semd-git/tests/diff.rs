@@ -318,3 +318,33 @@ fn same_command_twice_is_byte_identical() {
     let second = commit_range(&t, &base, &head);
     assert_eq!(first, second);
 }
+
+#[test]
+fn diff_line_budget_skips_with_reason() {
+    let t = TestRepo::init();
+    t.write("log.txt", "a\n");
+    let base = t.commit("base");
+    let big = "b\n".repeat(500);
+    t.write("log.txt", &big);
+    let head = t.commit("head");
+
+    let repo = open(&t);
+    let mut req = DiffRequest::new(
+        Target::Commit(base.parse().unwrap()),
+        Target::Commit(head.parse().unwrap()),
+    );
+    req.max_diff_lines_per_file = 10;
+    let files = repo.diff(&req).expect("diff");
+    assert_eq!(files.len(), 1);
+    assert!(matches!(
+        files[0].analysis,
+        AnalysisState::Skipped {
+            reason: SkipReason::TooLarge
+        }
+    ));
+    assert!(files[0].hunks.is_empty());
+    assert!(files[0]
+        .warnings
+        .iter()
+        .any(|w| w.message.contains("max_diff_lines_per_file")));
+}

@@ -64,6 +64,7 @@ fn run_diff(args: DiffArgs) -> i32 {
     req.rename_threshold = config.rename_threshold;
     req.max_file_bytes = config.max_file_bytes;
     req.max_total_bytes = config.max_total_bytes;
+    req.max_diff_lines_per_file = config.max_diff_lines_per_file;
     req.context = args.context;
 
     let files = match repo.diff(&req) {
