@@ -348,3 +348,45 @@ fn diff_line_budget_skips_with_reason() {
         .iter()
         .any(|w| w.message.contains("max_diff_lines_per_file")));
 }
+
+#[test]
+fn total_byte_budget_skips_later_files_with_warning() {
+    let t = TestRepo::init();
+    t.write("a.txt", "one\n");
+    t.write("b.txt", "one\n");
+    let base = t.commit("base");
+    t.write("a.txt", "two\n");
+    t.write("b.txt", "two\n");
+    let head = t.commit("head");
+
+    let repo = open(&t);
+    let mut req = DiffRequest::new(
+        Target::Commit(base.parse().unwrap()),
+        Target::Commit(head.parse().unwrap()),
+    );
+    // Each file is 4 + 4 bytes across both sides; the first fits, the
+    // second would push the running total past the cap.
+    req.max_total_bytes = 10;
+    let files = repo.diff(&req).expect("diff");
+
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].new.as_ref().unwrap().path.0, "a.txt");
+    assert!(
+        !files[0].hunks.is_empty(),
+        "the first file is exempt from the total budget"
+    );
+    assert!(matches!(files[0].analysis, AnalysisState::Analyzed));
+
+    assert_eq!(files[1].new.as_ref().unwrap().path.0, "b.txt");
+    assert!(matches!(
+        files[1].analysis,
+        AnalysisState::Skipped {
+            reason: SkipReason::TooLarge
+        }
+    ));
+    assert!(files[1].hunks.is_empty());
+    assert!(files[1]
+        .warnings
+        .iter()
+        .any(|w| w.message.contains("total diff budget")));
+}
