@@ -135,6 +135,33 @@ pub fn prepare(
             message: "partial parse (syntax errors); symbols are best-effort".into(),
         });
     }
+    // Nesting-depth cap (ARCH §11): pathological nesting is skipped, never
+    // recursed over unboundedly downstream.
+    let deepest = old
+        .as_ref()
+        .map(max_nesting_depth)
+        .unwrap_or(0)
+        .max(new.as_ref().map(max_nesting_depth).unwrap_or(0));
+    if deepest > config.max_nesting_depth {
+        change.analysis = AnalysisState::Skipped {
+            reason: SkipReason::TooLarge,
+        };
+        change.warnings.push(Warning {
+            code: WarningCode::TooLarge,
+            path: probe.cloned(),
+            message: format!(
+                "symbol nesting depth {deepest} exceeds max_nesting_depth ({})",
+                config.max_nesting_depth
+            ),
+        });
+        return FileWork {
+            change,
+            old_path,
+            new_path,
+            old: None,
+            new: None,
+        };
+    }
     FileWork {
         change,
         old_path,
@@ -142,6 +169,36 @@ pub fn prepare(
         old,
         new,
     }
+}
+
+/// Deepest parent-chain length in a parsed file (roots count as 1).
+/// Cycles and dangling parents are guarded: each chain is walked at most
+/// `symbols.len()` steps.
+fn max_nesting_depth(parsed: &ParsedFile) -> usize {
+    use std::collections::HashMap;
+    let index_of: HashMap<u32, usize> = parsed
+        .symbols
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.0, i))
+        .collect();
+    let mut deepest = 0usize;
+    for i in 0..parsed.symbols.len() {
+        let mut depth = 0usize;
+        let mut cur = Some(i);
+        let mut steps = 0usize;
+        while let Some(c) = cur {
+            if steps > parsed.symbols.len() {
+                break;
+            }
+            steps += 1;
+            depth += 1;
+            let parent = parsed.symbols[c].parent.map(|p| p.0);
+            cur = parent.and_then(|id| index_of.get(&id).copied());
+        }
+        deepest = deepest.max(depth);
+    }
+    deepest
 }
 
 /// Truncate oversize symbol tables with a warning instead of dropping the
