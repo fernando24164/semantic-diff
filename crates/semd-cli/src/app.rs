@@ -288,7 +288,12 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
         return fail("semd symbols requires a revision that resolves to a commit");
     };
 
-    let entries = match repo.read_tree(&commit, config.max_file_bytes) {
+    let entries = match repo.read_tree(
+        &commit,
+        config.max_file_bytes,
+        config.max_total_bytes,
+        args.path.as_deref(),
+    ) {
         Ok(e) => e,
         Err(e) => return fail(&e.to_string()),
     };
@@ -297,11 +302,6 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
     for entry in &entries {
         if semd_parse::detect_language(&entry.path).is_none() {
             continue;
-        }
-        if let Some(filter) = &args.path {
-            if entry.path.0 != *filter && !entry.path.0.starts_with(&format!("{filter}/")) {
-                continue;
-            }
         }
         let text = entry
             .bytes
@@ -319,6 +319,7 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
                     Some(semd_git::TreeSkip::Binary) => "binary".to_owned(),
                     Some(semd_git::TreeSkip::TooLarge) => "too_large".to_owned(),
                     Some(semd_git::TreeSkip::Submodule) => "submodule".to_owned(),
+                    Some(semd_git::TreeSkip::TotalBudget) => "total_budget".to_owned(),
                     None => "unreadable".to_owned(),
                 }),
             ),

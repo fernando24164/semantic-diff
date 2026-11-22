@@ -147,7 +147,9 @@ semd compare https://github.com/owner/repo v1.0.0...main
 ## 5. `semd symbols` (debug, unstable)
 
 Dumps the extracted symbol tree for one revision. Intended for tests and troubleshooting; output
-format is **not** stable. Shape (M3+):
+format is **not** stable. `--path` filters the tree before any blob is read, so pointing it at one
+file does not pay for the rest of the repository. Files past `max_total_bytes` are listed with
+`"skipped": "total_budget"`. Shape (M3+):
 
 ```json
 { "rev": "HEAD", "files": [ { "path": "src/auth.rs", "language": "rust", "symbols": [ ... ] } ] }

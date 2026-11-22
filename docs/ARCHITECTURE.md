@@ -896,6 +896,8 @@ Hard limits (untrusted input):
 
 - 2 MiB per file, 64 MiB total parsed text, 5,000 symbols per file, 200,000 total,
   nesting depth 12, 100,000 diff lines per file.
+- `semd symbols` applies `--path` before reading and shares the 2 MiB/64 MiB caps; files past
+  the total budget are reported with `"skipped": "total_budget"` and never loaded.
 - Exceeding a limit yields a warning and a skip, never a panic or unbounded allocation.
 
 ---
