@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>semd — audit report &amp; fix</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#161a1f; --muted:#5b6470; --line:#e3e7ec;
+    --red:#b42318; --redbg:#fee4e2; --green:#067647; --greenbg:#d1fadf;
+    --amber:#b54708; --amberbg:#fef0c7; --blue:#175cd3; --bluebg:#d1e9ff;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1060px;margin:0 auto;padding:32px 20px 80px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:18px;margin-bottom:26px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:14px}
+  h2{font-size:21px;margin:44px 0 14px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h3{font-size:16px;margin:26px 0 8px}
+  p{margin:9px 0}
+  code{font-family:var(--mono);font-size:.88em;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  pre{font-family:var(--mono);font-size:12.5px;line-height:1.5;background:#12161b;color:#e6edf3;
+    padding:14px 16px;border-radius:10px;overflow-x:auto;margin:10px 0}
+  pre .k{color:#7dd3fc} pre .g{color:#6ee7b7} pre .r{color:#fca5a5} pre .c{color:#8b98a5}
+  .nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
+  .nav a{font-size:13px;text-decoration:none;color:var(--blue);background:var(--bluebg);
+    padding:4px 10px;border-radius:999px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;
+    text-transform:uppercase;padding:2px 8px;border-radius:999px;vertical-align:2px}
+  .b-must{background:var(--redbg);color:var(--red)}
+  .b-should{background:var(--amberbg);color:var(--amber)}
+  .b-nice{background:var(--bluebg);color:var(--blue)}
+  .b-fixed{background:var(--greenbg);color:var(--green)}
+  .b-open{background:#eceff2;color:var(--muted)}
+  .verdict{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--green);
+    border-radius:10px;padding:16px 18px;margin:22px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+  .find{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:16px 20px;margin:14px 0;border-top:4px solid var(--line)}
+  .find.must{border-top-color:var(--red)}
+  .find.should{border-top-color:var(--amber)}
+  .find.nice{border-top-color:var(--blue)}
+  .find h3{margin-top:0;font-size:16.5px}
+  .find dl{margin:8px 0 0}
+  .find dt{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--muted);margin-top:10px}
+  .find dd{margin:2px 0 0}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+  .pane{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+  .pane h4{margin:0;padding:9px 14px;font-size:12.5px;letter-spacing:.07em;text-transform:uppercase}
+  .pane.bad h4{background:var(--redbg);color:var(--red)}
+  .pane.good h4{background:var(--greenbg);color:var(--green)}
+  .pane .body{padding:12px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;white-space:pre-wrap}
+  .out-bad{color:var(--red)} .out-good{color:var(--green)} .out-mut{color:var(--muted)}
+  .fig{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:18px 0}
+  .fig figcaption{font-size:13px;color:var(--muted);margin-top:8px;text-align:center}
+  svg{display:block;width:100%;height:auto}
+  .tbl{width:100%;border-collapse:collapse;font-size:14px;background:var(--card);
+    border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .tbl th,.tbl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .tbl th{background:#eef1f4;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+  .tbl tr:last-child td{border-bottom:none}
+  .bar{height:22px;background:#e7ebef;border-radius:6px;overflow:hidden;position:relative}
+  .bar span{display:block;height:100%;background:var(--green);color:#fff;font-size:12px;
+    font-weight:600;text-align:right;padding-right:8px;line-height:22px}
+  .kv{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+  .kv div{flex:1 1 150px;background:#eef1f4;border-radius:8px;padding:9px 12px;font-size:13px}
+  .kv b{display:block;font-size:19px;font-family:var(--mono)}
+  .anat{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.anat{grid-template-columns:1fr}}
+  .sym{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .sym i{font-style:normal;font-family:var(--mono);font-size:12px;background:#eef1f4;
+    border:1px solid var(--line);border-radius:6px;padding:3px 8px}
+  .sym i.hit{background:var(--greenbg);border-color:#a6f4c5;color:var(--green);font-weight:700}
+  .sym i.bad{background:var(--redbg);border-color:#fecdca;color:var(--red);font-weight:700}
+  .arrowline{font-family:var(--mono);font-size:12.5px;margin-top:8px}
+  .arrowline .no{color:var(--red)} .arrowline .yes{color:var(--green)}
+  footer{margin-top:52px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+  .pill{display:inline-block;font-family:var(--mono);font-size:12px;background:#eef1f4;
+    border-radius:6px;padding:2px 7px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>semd — audit report &amp; fix <span class="badge b-fixed">1 fixed</span> <span class="badge b-open">8 open</span></h1>
+  <div class="sub">Repo: <code>/home/fernando/Documents/semantic-diff</code> · branch state: <code>d4e67a3</code> + working tree · report date: Sat Nov 21 2026 · one-shot audit, one bug fixed</div>
+  <nav class="nav">
+    <a href="#what">What this is</a>
+    <a href="#verdict">Verdict</a>
+    <a href="#findings">Findings</a>
+    <a href="#deepdive">The fix, in pictures</a>
+    <a href="#verify">Verification</a>
+    <a href="#open">Still open</a>
+    <a href="#notchecked">Not checked</a>
+  </nav>
+</header>
+
+<h2 id="what">What this repo does</h2>
+<p><strong>semd</strong> is a Rust CLI that reads a git diff and adds a semantic layer on top of it:
+which files were renamed, which functions were renamed / moved / edited, and how similar the
+bodies are. It parses both revisions with tree-sitter, fingerprints every symbol, matches them
+across the diff, and renders the result as text or JSON. The raw diff stays the ground truth.</p>
+<p><strong>Load assumed:</strong> one developer (or one agent) running the binary in a terminal, on
+repositories from a few files up to a large one (the roadmap targets 2,000 changed files /
+200k lines in under 2.5 s). No server, no multi-user traffic — but the input is untrusted
+(the tool is pointed at arbitrary repositories), so every input cap and every panic matters.</p>
+<p><strong>Scope read:</strong> all 89 Rust files (~9,200 lines) — CLI wiring, git ingestion, tree
+diff, parse/normalize, symbol matching, renderers, config, tests, fixtures — plus
+<code>README.md</code>, <code>docs/ARCHITECTURE.md</code>, <code>docs/ROADMAP.md</code>,
+<code>docs/CLI.md</code>. <code>docs/ADR/*</code> and the criterion benches were not read
+(no benches exist yet — M8).</p>
+
+<h2 id="verdict">Verdict</h2>
+<div class="verdict">
+  <p style="margin-top:0"><strong>Verdict:</strong> healthy — one must-fix bug found and fixed
+  (#1); do findings 2–4 next.</p>
+  <p><strong>Healthy codebase, one serious bug — now fixed.</strong> The
+  code is unusually well disciplined: no <code>unwrap</code>/<code>expect</code> in library
+  code, explicit skip reasons everywhere, deterministic ordering, and a test suite that is
+  green (<code>cargo xtask ci</code> passes: fmt, clippy <code>-D warnings</code>, all tests,
+  all 20 fixtures).</p>
+  <p style="margin-bottom:0"><strong>Fix first:</strong> finding&nbsp;1 — a symbol moved between
+  two files that both already existed crashed the CLI with <code>index out of bounds</code>
+  (exit&nbsp;101), or silently attached the wrong source symbol to the row. That is fixed and
+  regression-tested. Findings 2–9 are still open and are ordered by what to do next.</p>
+</div>
+
+<div class="kv">
+  <div><b>1</b>must-fix found &amp; fixed</div>
+  <div><b>8</b>open findings</div>
+  <div><b>13/13</b>analyze tests pass</div>
+  <div><b>20/20</b>fixtures green</div>
+  <div><b>0</b>new dependencies</div>
+</div>
+
+<h2 id="findings">Findings</h2>
+<p>Nine findings, numbered across all groups. Only <strong>#1</strong> was fixed (per instruction);
+the rest are reported for the next session.</p>
+
+<div class="find must">
+  <h3>1. <span class="badge b-must">must fix</span> <span class="badge b-fixed">fixed</span>
+      A symbol moved between two existing files indexed the wrong symbol table</h3>
+  <p class="pill">crates/semd-analyze/src/symbols.rs (was line 844) · cross-file matching</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd>When git does not pair two files as a rename, a symbol that moved from file A to file B is
+    matched in the “across files” phase. That pair carries an index into <strong>A</strong>’s old
+    symbol list, but <code>build_delta</code> was given only the <strong>B</strong> file work and
+    read <code>B.old.symbols[old_idx]</code>.</dd>
+    <dt>Problem</dt>
+    <dd>Two failures from one root cause. If B’s table is shorter than the index the CLI panics:
+    <code>index out of bounds: the len is 1 but the index is 2</code>, exit 101, no output. If the
+    index happens to be in range it silently reads an unrelated symbol and emits a wrong
+    <code>name.from</code>, <code>location.from_span</code> and <code>confidence</code>. When B is
+    a brand-new file the old side resolves to <code>None</code> instead, so a pure code move was
+    reported as <code>added</code> and the source file showed no removal at all.</dd>
+    <dt>Fix</dt>
+    <dd>Carry both ends of the pair: <code>Pair</code> now holds <code>old_file</code> and
+    <code>new_file</code>, and <code>build_delta(old_work, new_work, …)</code> reads each side from
+    the file that owns it, counting deletions in the source file’s hunks and insertions in the
+    destination’s. Unresolvable indices return <code>None</code> instead of panicking. Added one
+    regression test that failed with the original panic.</dd>
+    <dt>If we skip it</dt>
+    <dd>Every “move code to another file that already exists” diff either crashes the tool or
+    lies about where the code came from — the single most common refactoring this tool exists to
+    explain.</dd>
+  </dl>
+</div>
+
+<div class="find should">
+  <h3>2. <span class="badge b-should">should fix</span>
+      Untouched symbols are reported as <code>reformatted</code></h3>
+  <p class="pill">crates/semd-analyze/src/symbols.rs:1059-1076 · rendering + summary</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd><code>reformatted</code> is set when “the raw diff touches the symbol’s span”. The check
+    counts <em>context</em> lines too, and context is everything within 3 lines of any edit.</dd>
+    <dt>Problem</dt>
+    <dd>Add one line inside <code>fn c()</code> and the byte-identical <code>fn a()</code> and
+    <code>fn b()</code> below it are both flagged <code>reformatted</code>; the header claims
+    “2 reformatted”. ARCHITECTURE §6.5 says a pure line shift means “the pair is omitted
+    entirely”, so this is a wrong result, not a taste issue.</dd>
+    <dt>Fix</dt>
+    <dd>Count only added/removed lines inside the span (context is not an edit), and additionally
+    set <code>reformatted</code> when <code>doc_exact</code> differs — that keeps the
+    doc-comment-only case working, which the context heuristic was accidentally carrying.</dd>
+    <dt>If we skip it</dt>
+    <dd>The semantic view and <code>summary.symbols.reformatted</code> over-report, so reviewers
+    chase edits that never happened.</dd>
+  </dl>
+</div>
+
+<div class="find should">
+  <h3>3. <span class="badge b-should">should fix</span>
+      Every file is read and copied up to four times</h3>
+  <p class="pill">crates/semd-git/src/tree_diff.rs + crates/semd-cli/src/app.rs:77-98</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd><code>Repo::diff</code> reads both blobs to build hunks and drops them; the CLI then
+    re-reads the same blob (or re-reads the worktree file from disk) to feed the parser.
+    <code>file_ref</code> also allocates a full lossy <code>String</code> just to count newlines,
+    and <code>decode_lossy</code> allocates another copy.</dd>
+    <dt>Problem</dt>
+    <dd>ARCHITECTURE §11 says “Read blobs once”. A 2 MiB file costs ~8 MiB of allocation per
+    side per run, and the 64 MiB total budget can turn into ~250 MiB of transient copying. For
+    worktree mode the second read is also an uncapped <code>std::fs::read</code> (the first read
+    is capped), so a file that grows between the two reads defeats the cap.</dd>
+    <dt>Fix</dt>
+    <dd>Return the decoded texts from <code>Repo::diff</code> alongside the changes and pass them
+    straight into <code>FileInput</code>; count lines from the bytes you already hold. Deletes
+    three copies per side and the second disk/ODB read.</dd>
+    <dt>If we skip it</dt>
+    <dd>Slower runs and higher peak memory than the documented limits, on every command.</dd>
+  </dl>
+</div>
+
+<div class="find should">
+  <h3>4. <span class="badge b-should">should fix</span>
+      Two quadratic hot loops in matching and hunk attribution</h3>
+  <p class="pill">crates/semd-analyze/src/symbols.rs:381-414, 1020-1076 · crates/semd-render/src/semantic.rs:372-389</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd><code>fuzzy_pairs</code> rebuilds <em>and re-sorts</em> the whole list of unmatched new
+    symbols once per old symbol, although the list never changes during the loop.
+    <code>touched_old</code>/<code>touched_new</code>/<code>loose_hunks</code> scan every diff
+    line (or every hunk) once per symbol.</dd>
+    <dt>Problem</dt>
+    <dd>Measured: one 443 KB file with 4,000 functions, each renamed and edited, takes
+    <strong>23.0 s</strong> end to end (16.8 s of it the line diff itself, 6.3 s parsing +
+    matching) — against a roadmap target of &lt; 700 ms for 500 changed files. Inside a single
+    file the symbol × diff-line scans reach 5,000 × 100,000 = 5×10<sup>8</sup> checks at the
+    documented caps.</dd>
+    <dt>Fix</dt>
+    <dd>Hoist the <code>news</code> sort out of the per-old loop (identical every iteration, so
+    one sort is enough), and pre-index hunk line numbers into per-file sorted vectors so each
+    span query is a binary search instead of a full scan.</dd>
+    <dt>If we skip it</dt>
+    <dd>Big generated files — exactly the diffs agents run this tool on — take tens of seconds.</dd>
+  </dl>
+</div>
+
+<div class="find should">
+  <h3>5. <span class="badge b-should">should fix</span>
+      <code>semd symbols</code> loads an entire revision into memory</h3>
+  <p class="pill">crates/semd-git/src/tree_read.rs:60-101 · crates/semd-cli/src/app.rs:284-325</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd><code>read_tree</code> keeps the bytes of <em>every</em> blob in one <code>Vec</code>
+    until the whole command finishes. The <code>--path</code> filter is applied afterwards, so it
+    saves nothing.</dd>
+    <dt>Problem</dt>
+    <dd>There is a 2 MiB per-file cap but no total-byte budget, which ARCHITECTURE §11 requires
+    (“64 MiB total parsed text”). On a repository with 10k files the command holds all of them
+    simultaneously and can exhaust memory; §11 promises “never a panic or unbounded allocation”.</dd>
+    <dt>Fix</dt>
+    <dd>Stream: read a blob, parse it, drop the bytes, and stop reading once the running total
+    passes <code>max_total_bytes</code> — reporting the skipped files explicitly.</dd>
+    <dt>If we skip it</dt>
+    <dd>The debug command OOMs on the large repositories it is most useful for.</dd>
+  </dl>
+</div>
+
+<div class="find should">
+  <h3>6. <span class="badge b-should">should fix</span>
+      <code>semd symbols</code> panics when its output pipe closes</h3>
+  <p class="pill">crates/semd-cli/src/app.rs:327-356 (<code>println!</code>)</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd>The JSON branch prints with <code>println!</code>, which panics on a closed pipe. The main
+    diff path already handles <code>BrokenPipe</code> and exits 0.</dd>
+    <dt>Problem</dt>
+    <dd><code>semd symbols | true</code> exits 101 with a Rust panic backtrace on stderr instead
+    of exiting quietly — the standard <code>… | head</code> usage.</dd>
+    <dt>Fix</dt>
+    <dd>Write to a locked stdout with <code>writeln!</code> and map <code>BrokenPipe</code> to
+    <code>exit::SUCCESS</code>, exactly as <code>run_diff</code> does.</dd>
+    <dt>If we skip it</dt>
+    <dd>A common shell pipeline produces a crash message and a non-zero status.</dd>
+  </dl>
+</div>
+
+<div class="find nice">
+  <h3>7. <span class="badge b-nice">nice to have</span>
+      <code>--stat</code> and <code>--raw</code> pay for symbol analysis they throw away</h3>
+  <p class="pill">crates/semd-cli/src/app.rs:70-106</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd>The CLI always runs the full parse → match → summarise pipeline, then renders only hunk
+    counts for <code>--stat</code>/<code>--raw</code>.</dd>
+    <dt>Problem</dt>
+    <dd>In the measurement above, parsing and matching cost 6.3 s of a 23 s run and produced
+    nothing for those two modes.</dd>
+    <dt>Fix</dt>
+    <dd>Call <code>analyze</code> only for <code>Semantic</code>/<code>Json</code>; for the other
+    modes build the <code>ChangeSet</code> from hunks alone (~10 lines).</dd>
+    <dt>If we skip it</dt>
+    <dd>Every quick <code>semd --stat</code> is several times slower than it needs to be.</dd>
+  </dl>
+</div>
+
+<div class="find nice">
+  <h3>8. <span class="badge b-nice">nice to have</span>
+      Dead code: two unused <code>LanguageId</code> items and a no-op flag</h3>
+  <p class="pill">crates/semd-core/src/lib.rs:48-68 · crates/semd-cli/src/args.rs:86-88</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd><code>LanguageId::ALL</code> and <code>LanguageId::as_str</code> have no callers anywhere
+    (the <code>--lang</code> parser uses <code>FromStr</code>). <code>--untracked</code> is
+    accepted but changes nothing: untracked files are already on by default, and only
+    <code>--no-untracked</code> is wired up.</dd>
+    <dt>Problem</dt>
+    <dd>~25 lines to read and keep compiling; <code>as_str</code> and <code>FromStr</code> can
+    drift apart (<code>FromStr</code> accepts “rs”/“JS”, <code>as_str</code> never produces them).
+    A user passing <code>--untracked</code> believes they changed something.</dd>
+    <dt>Fix</dt>
+    <dd>Delete <code>ALL</code> and <code>as_str</code>; delete the <code>--untracked</code>
+    argument (keep <code>--no-untracked</code>).</dd>
+    <dt>If we skip it</dt>
+    <dd>Small ongoing cost: dead API surface and a flag that lies.</dd>
+  </dl>
+</div>
+
+<div class="find nice">
+  <h3>9. <span class="badge b-nice">nice to have</span>
+      <code>--stat</code> histogram shows a <code>+</code> for pure deletions</h3>
+  <p class="pill">crates/semd-render/src/stat.rs:80-87</p>
+  <dl>
+    <dt>What this is</dt>
+    <dd><code>mini_graph</code> clamps the plus count with <code>.max(1)</code>, so a file with
+    0 insertions and 20 deletions draws one <code>+</code> and 19 <code>-</code>.</dd>
+    <dt>Problem</dt>
+    <dd>The row already prints <code>+0, -20</code>, so the bar contradicts the numbers next to
+    it.</dd>
+    <dt>Fix</dt>
+    <dd>Compute <code>plus</code> first, then only clamp when both sides are non-zero (or drop the
+    clamp and let <code>plus = 0</code>).</dd>
+    <dt>If we skip it</dt>
+    <dd>Cosmetic confusion in the stat view.</dd>
+  </dl>
+</div>
+
+<h2 id="deepdive">The fix, in pictures</h2>
+
+<h3>A. Anatomy of the bug — one index, two tables</h3>
+<div class="fig">
+  <div class="anat">
+    <div class="pane bad">
+      <h4>Before — index from A, table from B</h4>
+      <div class="body">a.rs  (source, modified)
+  <span class="sym"><i>alpha</i><i>beta</i><i class="bad">gamma ← index 2</i></span>
+
+b.rs  (destination, modified)
+  <span class="sym"><i>only_old</i><i class="bad">[2] out of range</i></span>
+
+<span class="out-bad">build_delta(works[b.rs], old_idx = 2, …)
+  → b.rs.old.symbols[2]   ✗ PANIC: len is 1, index is 2</span>
+      <div class="arrowline"><span class="no">✗</span> works[b.rs].old.symbols[2]</div>
+      <div class="arrowline out-mut">works[a.rs] — never consulted, though it owns the symbol</div>
+      </div>
+    </div>
+    <div class="pane good">
+      <h4>After — each side read from the file that owns it</h4>
+      <div class="body">a.rs  (source, modified)
+  <span class="sym"><i>alpha</i><i>beta</i><i class="hit">gamma ← index 2</i></span>
+
+b.rs  (destination, modified)
+  <span class="sym"><i>only_old</i><i class="hit">gamma ← index 0</i></span>
+
+<span class="out-good">build_delta(works[a.rs], works[b.rs], 2, 0, …)
+  → a.rs.old.symbols[2] ✓   → b.rs.new.symbols[0] ✓</span>
+      <div class="arrowline"><span class="yes">✓</span> works[a.rs].old.symbols[old_idx]</div>
+      <div class="arrowline"><span class="yes">✓</span> works[b.rs].new.symbols[new_idx]</div>
+      </div>
+    </div>
+  </div>
+  <figcaption>Fig 1 — the same pair of symbols, resolved against the right tables.</figcaption>
+</div>
+
+<h3>B. UML class diagram — the model change</h3>
+<figure class="fig">
+<svg viewBox="0 0 980 470" role="img" aria-label="Class diagram before and after">
+  <defs>
+    <marker id="arr" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#5b6470"/>
+    </marker>
+    <marker id="arrr" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#b42318"/>
+    </marker>
+    <marker id="arrg" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#067647"/>
+    </marker>
+  </defs>
+
+  <!-- BEFORE -->
+  <text x="20" y="22" font-size="13" font-weight="700" fill="#b42318" font-family="system-ui">BEFORE — one file index for both sides</text>
+
+  <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12.5">
+    <rect x="20" y="36" width="250" height="130" rx="8" fill="#fff" stroke="#b42318" stroke-width="2"/>
+    <rect x="20" y="36" width="250" height="26" rx="8" fill="#b42318"/>
+    <rect x="20" y="54" width="250" height="8" fill="#b42318"/>
+    <text x="32" y="54" fill="#fff" font-weight="700">«struct» Pair</text>
+    <text x="32" y="84" fill="#b42318" font-weight="700">file: usize</text>
+    <text x="32" y="106" fill="#161a1f">old_idx: Option&lt;usize&gt;</text>
+    <text x="32" y="128" fill="#161a1f">new_idx: Option&lt;usize&gt;</text>
+    <text x="32" y="150" fill="#5b6470">evidence, fuzzy</text>
+
+    <rect x="360" y="36" width="250" height="130" rx="8" fill="#fff" stroke="#5b6470" stroke-width="1.5"/>
+    <rect x="360" y="36" width="250" height="26" rx="8" fill="#3d4550"/>
+    <rect x="360" y="54" width="250" height="8" fill="#3d4550"/>
+    <text x="372" y="54" fill="#fff" font-weight="700">«struct» FileWork  [new side]</text>
+    <text x="372" y="84" fill="#161a1f">old: Option&lt;ParsedFile&gt;</text>
+    <text x="372" y="106" fill="#161a1f">new: Option&lt;ParsedFile&gt;</text>
+    <text x="372" y="128" fill="#161a1f">old_path / new_path</text>
+    <text x="372" y="150" fill="#161a1f">change.hunks</text>
+
+    <rect x="700" y="36" width="250" height="130" rx="8" fill="#fff" stroke="#5b6470" stroke-width="1.5"/>
+    <rect x="700" y="36" width="250" height="26" rx="8" fill="#3d4550"/>
+    <rect x="700" y="54" width="250" height="8" fill="#3d4550"/>
+    <text x="712" y="54" fill="#fff" font-weight="700">«struct» SymbolDelta</text>
+    <text x="712" y="84" fill="#161a1f">old / new: SymbolId?</text>
+    <text x="712" y="106" fill="#161a1f">location: LocationChange</text>
+    <text x="712" y="128" fill="#161a1f">confidence, evidence</text>
+    <text x="712" y="150" fill="#161a1f">body, signature, …</text>
+
+    <line x1="270" y1="98" x2="356" y2="98" stroke="#b42318" stroke-width="2" marker-end="url(#arrr)"/>
+    <text x="278" y="90" fill="#b42318" font-size="11.5" font-weight="700">file</text>
+    <line x1="610" y1="98" x2="696" y2="98" stroke="#5b6470" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text x="618" y="90" fill="#5b6470" font-size="11.5">build_delta()</text>
+  </g>
+  <text x="20" y="192" font-family="system-ui" font-size="13" fill="#b42318">
+    ✗ both old_idx and new_idx are read from that single FileWork → wrong table (or panic) for a cross-file move
+  </text>
+
+  <!-- AFTER -->
+  <text x="20" y="242" font-size="13" font-weight="700" fill="#067647" font-family="system-ui">AFTER — each side carries the file that owns it</text>
+
+  <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12.5">
+    <rect x="20" y="256" width="250" height="150" rx="8" fill="#fff" stroke="#067647" stroke-width="2"/>
+    <rect x="20" y="256" width="250" height="26" rx="8" fill="#067647"/>
+    <rect x="20" y="274" width="250" height="8" fill="#067647"/>
+    <text x="32" y="274" fill="#fff" font-weight="700">«struct» Pair</text>
+    <text x="32" y="304" fill="#067647" font-weight="700">old_file: usize</text>
+    <text x="32" y="326" fill="#067647" font-weight="700">new_file: usize</text>
+    <text x="32" y="348" fill="#161a1f">old_idx / new_idx</text>
+    <text x="32" y="370" fill="#5b6470">evidence, fuzzy</text>
+    <text x="32" y="392" fill="#5b6470">renders under new_file</text>
+
+    <rect x="360" y="256" width="270" height="62" rx="8" fill="#fff" stroke="#5b6470" stroke-width="1.5"/>
+    <text x="372" y="280" fill="#161a1f" font-weight="700">FileWork[old_file]</text>
+    <text x="372" y="304" fill="#067647">old.symbols[old_idx] ✓</text>
+
+    <rect x="360" y="344" width="270" height="62" rx="8" fill="#fff" stroke="#5b6470" stroke-width="1.5"/>
+    <text x="372" y="368" fill="#161a1f" font-weight="700">FileWork[new_file]</text>
+    <text x="372" y="392" fill="#067647">new.symbols[new_idx] ✓</text>
+
+    <rect x="700" y="300" width="250" height="106" rx="8" fill="#fff" stroke="#5b6470" stroke-width="1.5"/>
+    <rect x="700" y="300" width="250" height="26" rx="8" fill="#3d4550"/>
+    <rect x="700" y="318" width="250" height="8" fill="#3d4550"/>
+    <text x="712" y="318" fill="#fff" font-weight="700">«struct» SymbolDelta</text>
+    <text x="712" y="348" fill="#161a1f">old ← a.rs, new ← b.rs</text>
+    <text x="712" y="370" fill="#161a1f">from_path ≠ to_path ⇒ relocated</text>
+    <text x="712" y="392" fill="#161a1f">confidence, evidence</text>
+
+    <path d="M270,310 C315,310 320,287 356,287" fill="none" stroke="#067647" stroke-width="2" marker-end="url(#arrg)"/>
+    <text x="274" y="300" fill="#067647" font-size="11.5" font-weight="700">old_file</text>
+    <path d="M270,360 C315,360 320,375 356,375" fill="none" stroke="#067647" stroke-width="2" marker-end="url(#arrg)"/>
+    <text x="274" y="356" fill="#067647" font-size="11.5" font-weight="700">new_file</text>
+    <line x1="630" y1="375" x2="696" y2="360" stroke="#5b6470" stroke-width="1.5" marker-end="url(#arr)"/>
+    <text x="634" y="368" fill="#5b6470" font-size="11.5">push()</text>
+  </g>
+  <text x="20" y="432" font-family="system-ui" font-size="13" fill="#067647">
+    ✓ hunks are read per side too: deletions from the source file, insertions from the destination
+  </text>
+  <text x="20" y="456" font-family="system-ui" font-size="13" fill="#5b6470">
+    Unresolvable index ⇒ build_delta returns None (no row) instead of indexing out of bounds.
+  </text>
+</svg>
+<figcaption>Fig 2 — UML class diagram of the changed model (<code>Pair</code> gains two file references).</figcaption>
+</figure>
+
+<h3>C. Sequence diagram — where the wrong read happened</h3>
+<figure class="fig">
+<svg viewBox="0 0 980 340" role="img" aria-label="Sequence diagram before and after">
+  <defs>
+    <marker id="sarr" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#161a1f"/>
+    </marker>
+    <marker id="sarrr" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#b42318"/>
+    </marker>
+    <marker id="sarrg" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#067647"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui" font-size="12.5">
+    <text x="16" y="20" font-weight="700" fill="#b42318">BEFORE</text>
+    <!-- lifeline heads -->
+    <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12">
+      <rect x="20" y="30" width="190" height="34" rx="6" fill="#eef1f4" stroke="#5b6470"/>
+      <text x="34" y="52" fill="#161a1f">match_across_files</text>
+      <rect x="270" y="30" width="170" height="34" rx="6" fill="#eef1f4" stroke="#5b6470"/>
+      <text x="292" y="52" fill="#161a1f">build_delta()</text>
+      <rect x="510" y="30" width="200" height="34" rx="6" fill="#fee4e2" stroke="#b42318" stroke-width="2"/>
+      <text x="524" y="52" fill="#b42318" font-weight="700">works[b.rs] (new)</text>
+      <rect x="770" y="30" width="190" height="34" rx="6" fill="#f1f3f5" stroke="#a9b1ba" stroke-dasharray="4 3"/>
+      <text x="784" y="52" fill="#8b95a1">works[a.rs] (old)</text>
+    </g>
+    <!-- lifelines -->
+    <line x1="115" y1="64" x2="115" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <line x1="355" y1="64" x2="355" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <line x1="610" y1="64" x2="610" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <line x1="865" y1="64" x2="865" y2="300" stroke="#dfe3e7" stroke-dasharray="4 4"/>
+    <!-- activation -->
+    <rect x="108" y="80" width="14" height="170" fill="#dbe3ea"/>
+    <rect x="348" y="112" width="14" height="120" fill="#dbe3ea"/>
+    <!-- messages -->
+    <line x1="122" y1="118" x2="344" y2="118" stroke="#161a1f" stroke-width="1.5" marker-end="url(#sarr)"/>
+    <text x="132" y="110" font-family="ui-monospace,Menlo,monospace" font-size="11.5">Pair { file: b.rs, old_idx: 2, new_idx: 0 }</text>
+    <line x1="362" y1="160" x2="604" y2="160" stroke="#b42318" stroke-width="2.5" marker-end="url(#sarrr)"/>
+    <text x="372" y="152" font-family="ui-monospace,Menlo,monospace" font-size="11.5" fill="#b42318" font-weight="700">old.symbols[2]   ← read from the NEW file</text>
+    <rect x="372" y="170" width="330" height="44" rx="6" fill="#fee4e2" stroke="#fecdca"/>
+    <text x="384" y="188" font-size="12" fill="#b42318" font-weight="700">panics: “index out of bounds: len 1, index 2”</text>
+    <text x="384" y="206" font-size="12" fill="#b42318">or silently reads an unrelated symbol</text>
+    <line x1="362" y1="234" x2="604" y2="234" stroke="#161a1f" stroke-width="1.5" marker-end="url(#sarr)"/>
+    <text x="372" y="226" font-family="ui-monospace,Menlo,monospace" font-size="11.5">new.symbols[0] ✓</text>
+    <text x="700" y="160" font-family="ui-monospace,Menlo,monospace" font-size="11.5" fill="#8b95a1">owns gamma →</text>
+    <text x="700" y="176" font-size="11.5" fill="#8b95a1">never asked</text>
+    <line x1="115" y1="266" x2="604" y2="266" stroke="#161a1f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#sarr)"/>
+    <text x="132" y="258" font-family="ui-monospace,Menlo,monospace" font-size="11.5">push row → works[b.rs]</text>
+    <rect x="20" y="308" width="940" height="24" rx="6" fill="#fee4e2"/>
+    <text x="32" y="325" font-size="12.5" fill="#b42318" font-weight="700">Result: crash (exit 101), or a row with the wrong source symbol / reported as “added”.</text>
+  </g>
+</svg>
+<figcaption>Fig 3 — sequence diagram of the broken lookup: the source lifeline is never consulted.</figcaption>
+</figure>
+
+<figure class="fig">
+<svg viewBox="0 0 980 340" role="img" aria-label="Sequence diagram after the fix">
+  <defs>
+    <marker id="sarr2" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#161a1f"/>
+    </marker>
+    <marker id="sarrg2" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#067647"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui" font-size="12.5">
+    <text x="16" y="20" font-weight="700" fill="#067647">AFTER (fixed)</text>
+    <g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12">
+      <rect x="20" y="30" width="180" height="34" rx="6" fill="#eef1f4" stroke="#5b6470"/>
+      <text x="34" y="52" fill="#161a1f">match_across_files</text>
+      <rect x="250" y="30" width="170" height="34" rx="6" fill="#eef1f4" stroke="#5b6470"/>
+      <text x="272" y="52" fill="#161a1f">build_delta()</text>
+      <rect x="480" y="30" width="200" height="34" rx="6" fill="#d1fadf" stroke="#067647" stroke-width="2"/>
+      <text x="494" y="52" fill="#067647" font-weight="700">works[a.rs] (old)</text>
+      <rect x="740" y="30" width="210" height="34" rx="6" fill="#d1fadf" stroke="#067647" stroke-width="2"/>
+      <text x="754" y="52" fill="#067647" font-weight="700">works[b.rs] (new)</text>
+    </g>
+    <line x1="110" y1="64" x2="110" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <line x1="335" y1="64" x2="335" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <line x1="580" y1="64" x2="580" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <line x1="845" y1="64" x2="845" y2="300" stroke="#c3c9d0" stroke-dasharray="4 4"/>
+    <rect x="103" y="80" width="14" height="180" fill="#dbe3ea"/>
+    <rect x="328" y="112" width="14" height="140" fill="#dbe3ea"/>
+
+    <line x1="117" y1="118" x2="324" y2="118" stroke="#161a1f" stroke-width="1.5" marker-end="url(#sarr2)"/>
+    <text x="126" y="110" font-family="ui-monospace,Menlo,monospace" font-size="11.5">Pair { old_file: a.rs, new_file: b.rs, 2, 0 }</text>
+
+    <line x1="342" y1="156" x2="574" y2="156" stroke="#067647" stroke-width="2.5" marker-end="url(#sarrg2)"/>
+    <text x="350" y="148" font-family="ui-monospace,Menlo,monospace" font-size="11.5" fill="#067647" font-weight="700">old.symbols[2]  → gamma (a.rs) ✓</text>
+
+    <line x1="342" y1="196" x2="839" y2="196" stroke="#067647" stroke-width="2.5" marker-end="url(#sarrg2)"/>
+    <text x="350" y="188" font-family="ui-monospace,Menlo,monospace" font-size="11.5" fill="#067647" font-weight="700">new.symbols[0]  → gamma (b.rs) ✓</text>
+
+    <line x1="587" y1="236" x2="839" y2="236" stroke="#161a1f" stroke-width="1.5" marker-end="url(#sarr2)"/>
+    <text x="596" y="228" font-family="ui-monospace,Menlo,monospace" font-size="11.5">hunks: −3 in a.rs, +3 in b.rs</text>
+
+    <line x1="110" y1="270" x2="839" y2="270" stroke="#161a1f" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#sarr2)"/>
+    <text x="126" y="262" font-family="ui-monospace,Menlo,monospace" font-size="11.5">push row → works[b.rs]  (destination owns it)</text>
+
+    <rect x="20" y="308" width="940" height="24" rx="6" fill="#d1fadf"/>
+    <text x="32" y="325" font-size="12.5" fill="#067647" font-weight="700">Result: “gamma  relocated  a.rs → b.rs”, summary relocated = 1, exit 0.</text>
+  </g>
+</svg>
+<figcaption>Fig 4 — the corrected sequence: both lifelines are consulted, the row lands on the destination file.</figcaption>
+</figure>
+
+<h3>D. Activity flow — where the fix sits in the pipeline</h3>
+<figure class="fig">
+<svg viewBox="0 0 980 300" role="img" aria-label="Pipeline flowchart">
+  <defs>
+    <marker id="farr" markerWidth="9" markerHeight="9" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#5b6470"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui" font-size="13">
+    <rect x="20" y="30" width="200" height="58" rx="10" fill="#eef1f4" stroke="#5b6470"/>
+    <text x="120" y="55" text-anchor="middle" font-weight="700">Phase A</text>
+    <text x="120" y="74" text-anchor="middle" font-size="12" fill="#5b6470">within-file matching</text>
+
+    <rect x="270" y="30" width="200" height="58" rx="10" fill="#eef1f4" stroke="#5b6470"/>
+    <text x="370" y="55" text-anchor="middle" font-weight="700">pool of leftovers</text>
+    <text x="370" y="74" text-anchor="middle" font-size="12" fill="#5b6470">unmatched symbols</text>
+
+    <rect x="520" y="30" width="200" height="58" rx="10" fill="#eef1f4" stroke="#5b6470"/>
+    <text x="620" y="55" text-anchor="middle" font-weight="700">Phase B</text>
+    <text x="620" y="74" text-anchor="middle" font-size="12" fill="#5b6470">cross-file matching</text>
+
+    <polygon points="790,30 960,59 790,88 620,59" fill="none" stroke="none"/>
+    <rect x="770" y="30" width="190" height="58" rx="10" fill="#d1fadf" stroke="#067647" stroke-width="2"/>
+    <text x="865" y="55" text-anchor="middle" font-weight="700" fill="#067647">Pair built</text>
+    <text x="865" y="74" text-anchor="middle" font-size="12" fill="#067647">old_file + new_file</text>
+
+    <line x1="220" y1="59" x2="266" y2="59" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+    <line x1="470" y1="59" x2="516" y2="59" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+    <line x1="720" y1="59" x2="766" y2="59" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+
+    <line x1="865" y1="88" x2="865" y2="126" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+    <path d="M865,126 L600,126 L600,150" fill="none" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+
+    <rect x="330" y="152" width="540" height="72" rx="10" fill="#fff" stroke="#067647" stroke-width="2.5"/>
+    <text x="600" y="178" text-anchor="middle" font-weight="700" fill="#067647">build_delta(old_work, new_work, …)</text>
+    <text x="600" y="200" text-anchor="middle" font-size="12" fill="#161a1f">each side read from its own file · hunks split by side</text>
+    <text x="600" y="217" text-anchor="middle" font-size="12" fill="#5b6470">missing index ⇒ None (no row), never a panic</text>
+
+    <line x1="330" y1="188" x2="230" y2="188" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+    <rect x="20" y="160" width="200" height="56" rx="10" fill="#eef1f4" stroke="#5b6470"/>
+    <text x="120" y="184" text-anchor="middle" font-weight="700">sort rows</text>
+    <text x="120" y="203" text-anchor="middle" font-size="12" fill="#5b6470">(new start, old start, name)</text>
+
+    <rect x="330" y="250" width="540" height="36" rx="8" fill="#d1fadf"/>
+    <text x="600" y="273" text-anchor="middle" font-size="13" fill="#067647" font-weight="700">row attached to new_file — summary counts relocated, not added</text>
+    <line x1="600" y1="224" x2="600" y2="246" stroke="#5b6470" stroke-width="1.5" marker-end="url(#farr)"/>
+  </g>
+</svg>
+<figcaption>Fig 5 — the analysis pipeline; the green boxes are what the fix changed.</figcaption>
+</figure>
+
+<h3>E. Code: the four edits</h3>
+<div class="cols">
+  <div class="pane bad">
+    <h4>Before</h4>
+    <div class="body">struct Pair {
+    <span class="out-bad">file: usize,          // one file for both sides</span>
+    old_idx: Option&lt;usize&gt;,
+    new_idx: Option&lt;usize&gt;,
+}
+
+fn build_delta(
+    <span class="out-bad">work: &FileWork,</span>
+    old_idx: Option&lt;usize&gt;, ...
+) -&gt; Option&lt;SymbolDelta&gt; {
+    <span class="out-bad">let old_sym = old_idx
+        .and_then(|i| work.old.as_ref()
+        .map(|p| &p.symbols[i]));  // ✗ panics</span>
+    ...
+    let (added, removed) =
+        <span class="out-bad">changed_lines_in_spans(
+          &work.change.hunks, ...)</span>
+}</div>
+  </div>
+  <div class="pane good">
+    <h4>After</h4>
+    <div class="body">struct Pair {
+    <span class="out-good">old_file: usize,      // owns the old side</span>
+    <span class="out-good">new_file: usize,      // owns the new side</span>
+    old_idx: Option&lt;usize&gt;,
+    new_idx: Option&lt;usize&gt;,
+}
+
+fn build_delta(
+    <span class="out-good">old_work: &FileWork,</span>
+    <span class="out-good">new_work: &FileWork,</span>
+    old_idx: Option&lt;usize&gt;, ...
+) -&gt; Option&lt;SymbolDelta&gt; {
+    <span class="out-good">let old_sym = match old_idx {
+      Some(i) =&gt; old_work.old.as_ref()?
+                        .symbols.get(i),
+      None =&gt; None,
+    };</span>
+    ...
+    <span class="out-good">let added = added_in_span(
+      &new_work.change.hunks, &new_span);</span>
+}</div>
+  </div>
+</div>
+
+<pre><span class="c">// tests added (crates/semd-analyze/tests/analyze.rs:269)</span>
+<span class="k">#[test]</span>
+<span class="k">fn</span> symbol_moved_between_two_modified_files_is_relocated() {
+    <span class="c">// a.rs (modified) loses gamma, b.rs (already existed) gains it</span>
+    <span class="c">// → git does not pair the files, so gamma is matched across files</span>
+    <span class="k">assert_eq!</span>(moved.len(), 1);
+    <span class="k">assert!</span>(d.old.is_some(), <span class="g">"old side resolved: {d:?}"</span>);
+    <span class="k">assert_eq!</span>(loc.from_path.0, <span class="g">"a.rs"</span>);
+    <span class="k">assert_eq!</span>(loc.to_path.0, <span class="g">"b.rs"</span>);
+    <span class="k">assert_eq!</span>(cs.summary.symbols.relocated, 1);
+    <span class="k">assert_eq!</span>(cs.summary.symbols.added, 0);
+    <span class="k">assert_eq!</span>(cs.summary.symbols.removed, 0);
+}</pre>
+
+<h3>F. Reproduction, before and after</h3>
+<div class="cols">
+  <div class="pane bad">
+    <h4>Before — exit 101</h4>
+    <div class="body"><span class="out-mut">$ semd --from B --to H --json</span>
+<span class="out-bad">thread 'main' panicked at
+  crates/semd-analyze/src/symbols.rs:844:76:
+  index out of bounds: the len is 1
+  but the index is 2</span>
+<span class="out-bad">exit 101 · no output</span>
+
+<span class="out-mut"># variant 2: move into a brand-new file</span>
+summary: {<span class="out-bad">"added": 1, "relocated": 0</span>, ...}
+  gamma  added   sub/new.rs → sub/new.rs
+  <span class="out-mut">(source file shows no removal at all)</span></div>
+  </div>
+  <div class="pane good">
+    <h4>After — exit 0</h4>
+    <div class="body"><span class="out-mut">$ semd --from B --to H --json</span>
+  b.rs  modified
+    gamma  <span class="out-good">relocated</span>  a.rs → b.rs
+    evidence: exact_body, exact_shape, exact_name
+summary: {<span class="out-good">"added": 0, "relocated": 1</span>, ...}
+
+<span class="out-mut"># variant 2: move into a brand-new file</span>
+summary: {<span class="out-good">"added": 0, "relocated": 1</span>, ...}
+  gamma  <span class="out-good">relocated</span>  a.rs → sub/new.rs
+  <span class="out-good">old_id = 2 (the real source symbol)</span></div>
+  </div>
+</div>
+
+<h2 id="verify">Verification</h2>
+<div class="card">
+  <p style="margin-top:0">Test first (the new test failed with the original panic), then the fix,
+  then the full gate:</p>
+  <div style="margin:14px 0 6px;font-size:13px"><b>cargo test -p semd-analyze --test analyze</b> — before the fix</div>
+  <div class="bar"><span style="width:0%;background:#b42318;color:transparent">0%</span></div>
+  <div style="font-size:13px;color:var(--red);margin-top:4px">FAILED · panicked at symbols.rs:844 (1 of 13 red)</div>
+
+  <div style="margin:16px 0 6px;font-size:13px"><b>cargo test -p semd-analyze --test analyze</b> — after the fix</div>
+  <div class="bar"><span style="width:100%">13 / 13 passed</span></div>
+
+  <div style="margin:16px 0 6px;font-size:13px"><b>cargo xtask ci</b> (fmt · clippy -D warnings · tests · snapshots)</div>
+  <div class="bar"><span style="width:100%">green</span></div>
+
+  <div style="margin:16px 0 6px;font-size:13px"><b>cargo xtask fixtures</b></div>
+  <div class="bar"><span style="width:100%">20 / 20 fixtures green</span></div>
+
+  <p style="margin-bottom:0;font-size:14px;color:var(--muted)">No fixture snapshot needed
+  regenerating: no existing fixture exercises a cross-file pair between two pre-existing files
+  (the <code>move-across-files</code> fixture is a single git rename pair, which was already
+  correct), so the fix changes no previously-recorded expectation. No new dependency, no JSON
+  contract change (<code>schemaVersion</code> stays 1).</p>
+</div>
+
+<table class="tbl">
+  <thead><tr><th>Check</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>New regression test (fails before the fix)</td><td>added at <code>crates/semd-analyze/tests/analyze.rs:269</code></td></tr>
+    <tr><td><code>build_delta</code> reads each side from its own file</td><td><code>symbols.rs:862</code></td></tr>
+    <tr><td><code>Pair</code> carries <code>old_file</code> + <code>new_file</code></td><td><code>symbols.rs:122</code></td></tr>
+    <tr><td>Hunk attribution split by side</td><td><code>added_in_span</code> / <code>removed_in_span</code> / <code>touched_old</code> / <code>touched_new</code> (<code>symbols.rs:1031-1076</code>)</td></tr>
+    <tr><td>Panic path removed (stale index ⇒ <code>None</code>)</td><td><code>build_delta</code> early return</td></tr>
+    <tr><td>Dead helper deleted</td><td><code>old_sym_id</code> (another unchecked <code>symbols[idx]</code>)</td></tr>
+    <tr><td>Whole-workspace gate</td><td><code>cargo xtask ci</code> green</td></tr>
+  </tbody>
+</table>
+
+<h2 id="open">Still open (not fixed — reported only)</h2>
+<p>Ordered by what I would do next. #2 is a wrong result in the main view; #3–#5 are the
+performance and memory limits the architecture document already promises.</p>
+<table class="tbl">
+  <thead><tr><th>#</th><th>Severity</th><th>One line</th><th>Smallest fix</th></tr></thead>
+  <tbody>
+    <tr><td>2</td><td><span class="badge b-should">should</span></td><td>Context lines mark untouched symbols <code>reformatted</code></td><td>Count changed lines only + compare <code>doc_exact</code></td></tr>
+    <tr><td>3</td><td><span class="badge b-should">should</span></td><td>Files read/copied up to 4× (ARCH says once)</td><td>Return texts from <code>Repo::diff</code>, pass to <code>FileInput</code></td></tr>
+    <tr><td>4</td><td><span class="badge b-should">should</span></td><td>Quadratic matching + per-symbol hunk scans (23 s on 443 KB)</td><td>Hoist one sort; binary-search hunk line numbers</td></tr>
+    <tr><td>5</td><td><span class="badge b-should">should</span></td><td><code>semd symbols</code> holds a whole revision in RAM</td><td>Stream per blob with a total byte budget</td></tr>
+    <tr><td>6</td><td><span class="badge b-should">should</span></td><td><code>semd symbols | head</code> panics (exit 101)</td><td>Handle <code>BrokenPipe</code> like <code>run_diff</code></td></tr>
+    <tr><td>7</td><td><span class="badge b-nice">nice</span></td><td><code>--stat</code>/<code>--raw</code> pay for symbol analysis</td><td>Skip <code>analyze</code> for non-semantic modes</td></tr>
+    <tr><td>8</td><td><span class="badge b-nice">nice</span></td><td>Dead <code>ALL</code>, <code>as_str</code>, no-op <code>--untracked</code></td><td>Delete all three</td></tr>
+    <tr><td>9</td><td><span class="badge b-nice">nice</span></td><td>Stat bar shows <code>+</code> for pure deletions</td><td>Drop the <code>.max(1)</code> clamp</td></tr>
+  </tbody>
+</table>
+<p>Left out as smaller than the bar: 3 cosmetic notes (the <code>ChangeSet.warnings</code> array is
+always empty, <code>semd symbols</code> hardcodes <code>"language": "rust"</code>, and
+<code>--context</code> is not validated against the diff-line cap).</p>
+
+<h2 id="notchecked">Not checked:</h2>
+<ul>
+  <li><code>docs/ADR/*</code> and the performance bench harness (M8 has no benches yet) — the
+  23 s measurement above is my own one-off timing, not the project’s bench.</li>
+  <li>The line-diff algorithm itself (16.8 s of the 23 s) — I measured it with three
+  <code>similar</code> algorithms in a scratch crate but did not finish that comparison before
+  switching to the fix; treat the algorithm choice as unexamined.</li>
+  <li>Windows/macOS behaviour, CRLF-only repositories, SHA-256 repositories (explicitly rejected
+  by the code), and the GitHub mode (M7, not implemented).</li>
+  <li>Findings 2–9 were diagnosed and reasoned about, not patched — only #1 is corrected.</li>
+</ul>
+
+<footer>
+  <p><b>Lean:</b> −40 lines possible (finding 8: ~25 lines of dead code + the no-op flag;
+  finding 9: 1 line) · <b>dependencies:</b> −0 (none added, none removable).</p>
+  <p>Report generated for the ponytail-audit pass over <code>/home/fernando/Documents/semantic-diff</code>.
+  One bug fixed: cross-file symbol indexing (<code>crates/semd-analyze/src/symbols.rs</code>),
+  with regression test <code>crates/semd-analyze/tests/analyze.rs:269</code>.</p>
+</footer>
+
+</div>
+</body>
+</html>

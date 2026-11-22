@@ -1,0 +1,204 @@
+!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>semd repository audit — inherited-code review</title>
+<style>
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 940px; margin: 2.5rem auto; padding: 0 1rem; color: #222; background: #fff; line-height: 1.5; }
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.1rem; margin-top: 2.2rem; border-bottom: 2px solid #ddd; padding-bottom: .3rem; }
+  .must { color: #b00020; }
+  .should { color: #a05a00; }
+  .nice { color: #336699; }
+  .finding { margin: 1.4rem 0; }
+  .finding .title { font-weight: bold; font-size: 1.02rem; }
+  .finding ul { margin: .4rem 0 0 0; padding-left: 1.4rem; }
+  .finding li { margin: .25rem 0; }
+  .verdict { background: #f4f6ff; border: 1px solid #99a; padding: .9rem 1.1rem; border-radius: 6px; margin-top: 2rem; }
+  .lean { background: #e6f6e6; border: 1px solid #7bc47b; padding: .9rem 1.1rem; border-radius: 6px; margin-top: .8rem; }
+  .notchecked { background: #f6f6f6; border: 1px solid #ccc; padding: .9rem 1.1rem; border-radius: 6px; margin-top: .8rem; }
+  code { background: #f0f0f0; padding: 0 .3em; border-radius: 3px; }
+  .meta { color: #666; font-size: .9rem; }
+</style>
+</head>
+<body>
+
+<h1>semd repository audit</h1>
+<p class="meta">Generated 2026-11-21 · read-only review, no code changed · <code>cargo xtask ci</code> was green at audit time (fmt, clippy, unit + integration tests, 20 fixtures).</p>
+
+<p><strong>What this repo does:</strong> <code>semd</code> is a command-line tool that reads a local git diff and explains it in human terms — which files were renamed, which functions moved or changed — using tree-sitter parsing and heuristic matching. It is a single-process developer tool: it reads the repository and prints to the terminal or JSON. It never writes to the repo, never talks to the network (the GitHub commands are stubs), and has no auth or money paths.</p>
+
+<p><strong>Load I assumed:</strong> one developer or coding agent running the CLI at a time on a local repo, repos ranging from tiny to monorepo-scale (tens of thousands of files, diffs touching hundreds of files). No servers, no concurrent processes, no shared state. Scale findings below are judged against big repos, because big repos are the stated target.</p>
+
+<h2>Must fix</h2>
+
+<div class="finding">
+  <div class="title must">1. Size limits are checked <em>after</em> the whole file is read (<code>crates/semd-git/src/tree_diff.rs:219-268</code>, <code>crates/semd-git/src/tree_read.rs:73-85</code>, <code>crates/semd-cli/src/app.rs:78-98</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> The config caps files at 2&nbsp;MB (<code>max_file_bytes</code>), but the code reads the full blob into memory first and only then checks the size (<code>tree_diff.rs:219</code> reads, <code>tree_diff.rs:242</code> checks). The CLI then reads every blob a second time for analysis, with no size check at all (<code>app.rs:79-92</code>), and <code>file_ref</code> makes yet another full lossy-String copy to count lines (<code>tree_diff.rs:711-714</code>).</li>
+    <li><strong>Problem:</strong> Concrete case: <code>semd v1..v2</code> where a changed file is 500&nbsp;MB (a data file or asset in history). The tool reads it fully, copies it, then reads it again — roughly 1.5&nbsp;GB of transient memory for a file it immediately discards. Binary files get the same treatment: full read, full copy, then "binary; content not shown". This breaks the project's own rule (ARCH §11: cap untrusted input) and can crash the process.</li>
+    <li><strong>Fix:</strong> Check <code>delta.old_file().size()</code> / <code>new_file().size()</code> (git2 exposes this without reading content) before calling <code>read_odb_blob</code>, and skip the second read in <code>app.rs</code> for changes already marked Skipped/Failed (the analyzer ignores them anyway). Count newlines on <code>&amp;[u8]</code> instead of building a String.</li>
+    <li><strong>If we skip it:</strong> One large file in a diff turns a fast CLI into an out-of-memory crash, exactly on the big repos this tool targets.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title must">2. <code>semd symbols</code> loads the entire repository into memory (<code>crates/semd-git/src/tree_read.rs:60-101</code>, <code>crates/semd-cli/src/app.rs:284-334</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> The <code>symbols</code> command walks one commit and keeps <em>every</em> file's bytes in one vector (per-file 2&nbsp;MB cap, no total budget), then converts them all to JSON values, then pretty-prints a third copy.</li>
+    <li><strong>Problem:</strong> Concrete case: <code>semd symbols --json</code> in a large monorepo (~30k source files) holds every file's content roughly three times at once — hundreds of MB to gigabytes — while the normal diff path has a 64&nbsp;MB total budget. The <code>--path</code> filter is applied <em>after</em> the whole tree is read (<code>app.rs:294</code>), so filtering one file saves nothing.</li>
+    <li><strong>Fix:</strong> Give <code>read_tree</code> a running total-byte budget (stop reading past it with an explicit skip reason), and pass the <code>--path</code> prefix into <code>read_tree</code> so it only reads matching files.</li>
+    <li><strong>If we skip it:</strong> The debug command OOMs on exactly the large repos people would use it to inspect.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title must">3. <code>semd symbols</code> panics when piped to <code>head</code> (<code>crates/semd-cli/src/app.rs:331</code>, <code>:340</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> The <code>symbols</code> command prints with <code>println!</code>, which panics when stdout closes early. The main diff path handles broken pipes correctly; this path does not.</li>
+    <li><strong>Problem:</strong> Verified while auditing: <code>semd symbols --json | head -c 20</code> prints <code>failed printing to stdout: Broken pipe</code> and exits with code 101 instead of 0. Piping into <code>head</code>, <code>jq</code> or a pager is normal shell usage.</li>
+    <li><strong>Fix:</strong> Write to a locked stdout with <code>writeln!</code> and map <code>BrokenPipe</code> to exit 0, the same pattern <code>run_diff</code> already uses (<code>app.rs:140-142</code>). Roughly 6 lines.</li>
+    <li><strong>If we skip it:</strong> A standard one-liner crashes the tool with a scary panic message and a wrong exit code.</li>
+  </ul>
+</div>
+
+<h2>Should fix</h2>
+
+<div class="finding">
+  <div class="title should">4. Fuzzy matching re-sorts and rescans on every symbol (<code>crates/semd-analyze/src/symbols.rs:390-423</code>, <code>:760-795</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> The within-file fuzzy pass builds and sorts the whole candidate list <em>inside</em> the loop, once per old symbol (<code>symbols.rs:396-397</code>). The cross-file pass compares every pooled old symbol against every pooled new symbol.</li>
+    <li><strong>Problem:</strong> Concrete case: a heavily edited 5,000-symbol file (the per-file cap) leaves many symbols unmatched by exact passes, so the list is re-sorted ~5,000 times, each sort cloning symbol names into keys — tens of millions of String allocations, seconds of avoidable work. Cross-file, a branch refactor pooling 10k symbols per side does 100M+ scans; at line 770 <code>continue</code> was used where <code>break</code> was clearly meant, so the scan never stops early.</li>
+    <li><strong>Fix:</strong> Hoist the sorted candidate vector out of the loop (it does not change during candidate collection), and <code>break</code> at the 200-comparison cap in <code>fuzzy_cross</code>. Small, local edits; no new structures.</li>
+    <li><strong>If we skip it:</strong> Semantic mode gets slow on exactly the large diffs where people want it most.</li>
+    </ul>
+</div>
+
+<div class="finding">
+  <div class="title should">5. Every symbol scans every diff line of its file, twice for nothing (<code>crates/semd-analyze/src/symbols.rs:941-942</code>, <code>:978-979</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> For each symbol delta, <code>added_in_span</code>, <code>removed_in_span</code>, <code>touched_old</code> and <code>touched_new</code> each walk the file's entire hunk list. Two of them (<code>symbols.rs:941-942</code>) run even when the result is never used, and <code>touches</code> (<code>:978</code>) runs even when <code>unchanged</code> is already false.</li>
+    <li><strong>Problem:</strong> Concrete case: one file with 1,000 matched symbols and a 50,000-line diff (under the 100k cap) does ~300M line visits, most of them computing values that are thrown away. It is O(symbols × diff lines) per file.</li>
+    <li><strong>Fix:</strong> Compute <code>added_lines</code>/<code>removed_lines</code> inside the <code>body</code> branch that uses them, and gate <code>touches</code> behind <code>unchanged</code> (<code>reformatted = unchanged &amp;&amp; touches</code> already short-circuits — just reorder). A few lines.</li>
+    <li><strong>If we skip it:</strong> Symbol-heavy diffs spend most of their time counting lines nobody reads.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title should">6. The total-byte budget branch has no test (<code>crates/semd-git/src/tree_diff.rs:144-163</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> When the 64&nbsp;MB total budget is exceeded, files are skipped with a warning. This branch contains an odd rule (the first file is always exempt, <code>:147</code>) and its own warning text.</li>
+    <li><strong>Problem:</strong> Grep found no test that sets <code>max_total_bytes</code> anywhere in the tree. Tests cover <code>max_file_bytes</code> and <code>max_diff_lines_per_file</code> but not this one — and it is the branch most likely to be "simplified" later by someone who cannot see it break.</li>
+    <li><strong>Fix:</strong> One test in <code>crates/semd-git/tests/diff.rs</code>: set a small <code>max_total_bytes</code>, assert the first file keeps its hunks and the second comes back <code>Skipped</code> with the budget warning.</li>
+    <li><strong>If we skip it:</strong> The memory cap can silently stop capping, and nothing will notice.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title should">7. <code>-q</code> and <code>-v</code> do nothing; two dependencies are dead (<code>crates/semd-cli/src/logging.rs:1-21</code>, <code>crates/semd-cli/src/args.rs:136-140</code>, <code>docs/CLI.md:91-92</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> <code>logging::init</code> builds a <code>tracing</code> subscriber from <code>-q/-v</code>, but a full-tree grep found <em>zero</em> tracing events anywhere in the codebase. Nothing is ever logged.</li>
+    <li><strong>Problem:</strong> Concrete case: <code>semd -vv</code> produces byte-identical output to <code>semd</code> for any input, yet CLI.md promises "diagnostics to stderr" and "<code>-q</code> suppresses warnings on stderr" — warnings only ever appear inside JSON/semantic output, never on stderr. Users cannot debug anything, and <code>tracing</code> + <code>tracing-subscriber</code> are carried for nothing.</li>
+    <li><strong>Fix:</strong> Delete <code>logging.rs</code>, the two flags and the two dependencies (and their CLI.md rows), or add the three warnings that already exist (budget exceeded, file skipped, parse failed) as real events. Deleting is smaller.</li>
+    <li><strong>If we skip it:</strong> Dead flags keep rotting into fake promises, and every build pays for two unused crates.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title should">8. Semantic renderer shows <code>&lt;unknown&gt;</code> where every other renderer shows the path (<code>crates/semd-render/src/semantic.rs:140-147</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> When a file has no old/new ref (failed read, or any submodule change — <code>tree_diff.rs:196-212</code> builds exactly that), the semantic header falls back to <code>&lt;unknown&gt;</code>. The raw renderer (<code>raw.rs:102-118</code>) and the stat renderer (<code>stat.rs:42-47</code>) both recover the real path from the file's warnings.</li>
+    <li><strong>Problem:</strong> Concrete case: a diff that touches a submodule, rendered with <code>--mode semantic</code>, prints <code>&lt;unknown&gt;   modified</code> while <code>--raw</code> on the same input prints <code>diff --git a/sub b/sub</code>. The same rule is applied differently in two places.</li>
+    <li><strong>Fix:</strong> Reuse the same warning-path fallback the other two renderers already use (it is 4 lines, already written in <code>raw.rs</code>).</li>
+    <li><strong>If we skip it:</strong> The flagship output mode names the wrong file on a common change type.</li>
+  </ul>
+</div>
+
+<h2>Nice to have</h2>
+
+<div class="finding">
+  <div class="title nice">9. <code>--stat</code> draws a <code>+</code> for deletion-only files (<code>crates/semd-render/src/stat.rs:85</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> The mini histogram forces at least one <code>+</code> with <code>.max(1)</code>, even when there are zero insertions.</li>
+    <li><strong>Problem:</strong> Verified while auditing: a file with 0 insertions and 5 deletions prints <code>f.txt | 0 +0, -5 +----</code> — one fake <code>+</code>, contradicting the <code>+0</code> right next to it. No test covers the histogram.</li>
+    <li><strong>Fix:</strong> <code>let plus = if added == 0 { 0 } else { (...).max(1) };</code> plus a one-case snapshot test.</li>
+    <li><strong>If we skip it:</strong> A small wrong number in a summary view; nobody's data breaks, but it undermines trust in the output.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title nice">10. Line counting allocates a full copy of every file (<code>crates/semd-git/src/tree_diff.rs:711-714</code>, <code>crates/semd-git/src/blob.rs:32-41</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> <code>file_ref</code> builds <code>String::from_utf8_lossy(bytes)</code> — a complete copy of the file — just to count newlines, for both sides of every changed file, including binaries and the oversized files it just decided to skip.</li>
+    <li><strong>Problem:</strong> Concrete case: a 2&nbsp;MB changed file costs two extra 2&nbsp;MB allocations (one per side) for a number; a skipped-too-large file costs a full copy of the very content the cap was supposed to avoid copying.</li>
+    <li><strong>Fix:</strong> Change <code>count_lines</code> to take <code>&amp;[u8]</code> and count <code>b'\n'</code> bytes (the logic already only looks at bytes). Net zero lines, removes both copies.</li>
+    <li><strong>If we skip it:</strong> Wasted memory on every run; harmless at small sizes, part of finding 1 at large ones.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title nice">11. Dead stubs: unreachable error variant, unread field, comment-only modules (<code>crates/semd-render/src/lib.rs:17-18,44,50-51</code>, <code>crates/semd-cli/src/app.rs:139,128</code>, <code>crates/semd-render/src/side_by_side.rs</code>, <code>word_diff.rs</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> Grep found no code that can produce <code>RenderError::SideBySideNotImplemented</code>; <code>side_by_side.rs</code> and <code>word_diff.rs</code> are comment-only stub files; <code>RenderOptions.context</code> is written in <code>app.rs:128</code> and never read anywhere.</li>
+    <li><strong>Problem:</strong> Dead code that must still be read, tested and kept compiling; the unreachable match arm in <code>app.rs:139</code> suggests a code path that does not exist.</li>
+    <li><strong>Fix:</strong> Delete the variant, the arm, the two stub modules and the unread field. M5 re-adds them when it implements side-by-side.</li>
+    <li><strong>If we skip it:</strong> ~15 lines of permanent noise that misleads the next reader.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title nice">12. The <code>--untracked</code> flag is accepted and never read (<code>crates/semd-cli/src/args.rs:86-88</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> Only <code>no_untracked</code> is ever used (<code>app.rs:62</code>). <code>--untracked</code> exists only to conflict with it.</li>
+    <li><strong>Problem:</strong> The flag is a no-op (untracked files are already the default), so <code>--untracked</code> and no flag are the same command — but the help text presents it as a switch.</li>
+    <li><strong>Fix:</strong> Delete the field and its <code>conflicts_with</code> (and the CLI.md row), or keep only <code>--no-untracked</code>.</li>
+    <li><strong>If we skip it:</strong> A harmless but confusing dead option in the documented CLI surface.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title nice">13. The extension list lives in two places (<code>crates/semd-parse/src/registry.rs:21-47</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> <code>Language::Rust.extensions()</code> returns <code>["rs"]</code> but nothing calls it — <code>detect_language</code> hardcodes <code>"rs"</code> in its own match. <code>Language::grammar()</code> is never called at all.</li>
+    <li><strong>Problem:</strong> Concrete case waiting to happen: M6 adds <code>"py"</code> to <code>extensions()</code> (the documented process) but <code>detect_language</code> still returns <code>None</code> for <code>.py</code> — the two lists diverge silently. Related: <code>run_symbols</code> hardcodes <code>"language": "rust"</code> (<code>app.rs:321</code>), correct today only because the filter is also hardcoded to Rust.</li>
+    <li><strong>Fix:</strong> Make <code>detect_language</code> iterate over <code>Language::Rust.extensions()</code>; delete <code>grammar()</code> until something prints it.</li>
+    <li><strong>If we skip it:</strong> The second language lands half-wired and files are skipped as "unsupported" for no visible reason.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title nice">14. The sketch-token constant is defined twice and must "stay in sync by convention" (<code>crates/semd-core/src/fingerprint.rs:11</code>, <code>crates/semd-parse/src/lib.rs:41</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> <code>MIN_SKETCH_TOKENS_DEFAULT</code> in semd-core is referenced nowhere; semd-parse defines its own <code>MIN_SKETCH_TOKENS = 20</code>, with a comment admitting the two must be kept in sync manually.</li>
+    <li><strong>Problem:</strong> Concrete case: someone changes the core constant expecting sketches to change, and nothing happens — the parse crate keeps using 20. A silent split-brain constant.</li>
+    <li><strong>Fix:</strong> Delete the core constant and let parse own the single value (parse already depends on semd-core, so the reverse works too). Pick one home.</li>
+    <li><strong>If we skip it:</strong> A future "why didn't my threshold change" debugging session.</li>
+  </ul>
+</div>
+
+<div class="finding">
+  <div class="title nice">15. The same dice formula exists twice with different argument orders (<code>crates/semd-git/src/tree_diff.rs:527-532</code>, <code>crates/semd-analyze/src/similarity.rs:35-40</code>)</div>
+  <ul>
+    <li><strong>What this is:</strong> Two near-identical 5-line helpers: one takes the doubled numerator, the other takes numerator and total. Each has its own rounding and zero handling.</li>
+    <li><strong>Problem:</strong> They must change together (rounding to 3 decimals is a JSON-contract rule) but live in different crates; a divergence makes file-similarity percentages and symbol-similarity percentages use different rounding.</li>
+    <li><strong>Fix:</strong> Keep one <code>dice</code> in semd-core (both crates already depend on it) and delete the other.</li>
+    <li><strong>If we skip it:</strong> Two copies of a one-line rule, drifting apart someday.</li>
+  </ul>
+</div>
+
+<div class="verdict">
+  <strong>Verdict:</strong> Healthy codebase — green CI, good tests on the matching logic, careful error handling, no security surface (read-only, no network, no shell-outs). Fix the memory bombs (1, 2) and the pipe crash (3) before anyone points this at a monorepo; then the two hot-loop cleanups (4, 5).
+</div>
+
+<div class="lean">
+  <strong>Lean: −55 lines, −2 dependencies possible.</strong> (Dead stubs and flags ≈ 40 lines, duplicate constants/helpers ≈ 15 lines; <code>tracing</code> + <code>tracing-subscriber</code> can go once finding 7 is decided.) No dependencies need to be added for any fix above.
+</div>
+
+<div class="notchecked">
+  <strong>Not checked:</strong> <code>docs/ARCHITECTURE.md</code> and <code>docs/ROADMAP.md</code> in full (only the §11 input caps were verified against code); <code>fixtures/</code> contents (but all 20 pass); the tree-sitter query <code>queries/rust.scm</code> line by line (its smoke test passes); field-by-field conformance of JSON output against <code>docs/CLI.md</code> §6; <code>semd-testkit</code> internals (<code>assert.rs</code>, <code>ansi.rs</code>, <code>fixtures.rs</code>); the rest of <code>xtask</code> beyond its entry point (its <code>ci</code> task passes); performance numbers (no benches exist yet — M8); CRLF/Unicode edge cases beyond existing snapshots; the M5/M7/M9 stubs (<code>pr</code>, <code>compare</code>, <code>completions</code>), which are empty by design.
+</div>
+
+<p class="meta">15 findings · 3 must fix, 5 should fix, 7 nice to have · 3 findings verified by running the built binary (3, 7, 9) · 2 findings verified by exhaustive grep for dead code (7, 11).</p>
+
+</body>
+</html>

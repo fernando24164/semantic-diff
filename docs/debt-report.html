@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>semd — project debt report</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#161a1f; --muted:#5b6470; --line:#e3e7ec;
+    --green:#067647; --greenbg:#d1fadf;
+    --red:#b42318; --redbg:#fee4e2;
+    --amber:#b54708; --amberbg:#fef0c7;
+    --blue:#175cd3; --bluebg:#d1e9ff;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1000px;margin:0 auto;padding:32px 20px 80px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:18px;margin-bottom:22px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:14px}
+  h2{font-size:21px;margin:44px 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  h3{font-size:16px;margin:26px 0 8px}
+  p{margin:9px 0}
+  code{font-family:var(--mono);font-size:.88em;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  pre{font-family:var(--mono);font-size:12.5px;line-height:1.5;background:#12161b;color:#e6edf3;
+    padding:14px 16px;border-radius:10px;overflow-x:auto;margin:10px 0}
+  pre .c{color:#8b98a5}
+  .verdict{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--green);
+    border-radius:10px;padding:16px 18px;margin:20px 0}
+  .verdict h3{margin:0 0 6px;font-size:17px;color:var(--green)}
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:18px 0}
+  @media(max-width:820px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .stat .n{font-size:30px;font-weight:700;letter-spacing:-.02em}
+  .stat .l{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px;margin:12px 0}
+  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;background:#f0f2f5}
+  tr:last-child td{border-bottom:none}
+  td.file{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+  .badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;
+    text-transform:uppercase;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .b-trigger{background:var(--bluebg);color:var(--blue)}
+  .b-notrig{background:var(--redbg);color:var(--red)}
+  .b-stale{background:var(--amberbg);color:var(--amber)}
+  .b-clean{background:var(--greenbg);color:var(--green)}
+  .item{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--amber);
+    border-radius:10px;padding:12px 16px;margin:12px 0}
+  .item h4{margin:0 0 6px;font-size:15px}
+  .item h4 code{background:#f0f2f5}
+  .item p{margin:5px 0;font-size:14.5px}
+  .k{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .foot{color:var(--muted);font-size:13px;margin-top:34px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>Project debt report</h1>
+  <div class="sub">semd — what has been deferred, what has no owner, what will bite later · report only, source unchanged · 2026-11-21</div>
+</header>
+
+<div class="verdict">
+  <h3>The convention is clean; the convention is also unused.</h3>
+  <p>Not one <code>shortcut:</code> or <code>ponytail:</code> marker exists anywhere in the tree, so
+  nothing has been deferred <em>by writing it down</em>. The real debt is the other kind: 20 deferral
+  comments that do not use the convention, 14 pieces of debt with no comment at all — and of the 20,
+  one names no trigger and three point at a milestone that is already marked DONE.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="n">0</div><div class="l">shortcut: markers</div></div>
+  <div class="stat"><div class="n">20</div><div class="l">other deferrals</div></div>
+  <div class="stat"><div class="n">1</div><div class="l">no trigger</div></div>
+  <div class="stat"><div class="n">3</div><div class="l">stale trigger (M4 done)</div></div>
+  <div class="stat"><div class="n">14</div><div class="l">unmarked debt</div></div>
+</div>
+
+<!-- ================= SECTION 1 ================= -->
+<h2>1 · <code>shortcut:</code> / <code>ponytail:</code> ledger</h2>
+<div class="verdict" style="border-left-color:var(--green)">
+  <h3>No shortcut debt. Clean ledger.</h3>
+  <p>0 markers, 0 with no trigger. Whole-tree sweep, skipping <code>.git</code> and everything
+  <code>.gitignore</code> ignores:</p>
+  <pre>git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(shortcut|ponytail):'</pre>
+  <p>The only two strings containing the marker words are prose, not deferrals:
+  <code>docs/ADR/0005-file-similarity.md:26</code> (“same identical-blob shortcut”, an algorithmic
+  fast path) and the reports in <code>docs/</code> that quote this grep pattern back at themselves.</p>
+</div>
+
+<!-- ================= SECTION 2 ================= -->
+<h2>2 · Deferral markers that do not use the convention</h2>
+<p>Same debt, weaker discipline: each row names a ceiling and a trigger, but only in whatever words
+the author happened to type. Grouped by file.</p>
+
+<table>
+  <thead><tr><th>File:line</th><th>What was simplified</th><th>Ceiling</th><th>Upgrade trigger</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="file">crates/semd-cli/src/app.rs:16</td>
+      <td><code>semd pr</code> prints “not implemented until M7” and exits 2.</td>
+      <td>No GitHub PR or remote compare at all; the command exists only to fail cleanly.</td>
+      <td><span class="badge b-trigger">M7</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-cli/src/app.rs:17</td>
+      <td><code>semd compare</code> prints and exits 2.</td>
+      <td>Cannot diff an arbitrary remote repo range.</td>
+      <td><span class="badge b-trigger">M7</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-cli/src/app.rs:19</td>
+      <td><code>semd completions</code> prints and exits 2.</td>
+      <td>No shell completion generation.</td>
+      <td><span class="badge b-trigger">M9</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-cli/src/app.rs:139</td>
+      <td><code>RenderError::SideBySideNotImplemented</code> mapped to “not implemented until M5”.</td>
+      <td>Any side-by-side request fails instead of degrading to normal output.</td>
+      <td><span class="badge b-trigger">M5</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-cli/src/args.rs:3-8</td>
+      <td>Module doc lists the deferred flags: config-file flags, <code>--jobs</code>,
+        <code>--no-cache</code>, filters.</td>
+      <td>Those 13 flags do not parse (see §3, item 4).</td>
+      <td><span class="badge b-stale">stale</span> says filters are M4/M5; M4 is marked DONE and did not deliver them</td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-cli/src/args.rs:29 / 31 / 35</td>
+      <td>Doc comments on <code>Pr</code>, <code>Compare</code>, <code>Completions</code> saying
+        “not implemented until M7 / M7 / M9”.</td>
+      <td>Help text advertises commands that always fail.</td>
+      <td><span class="badge b-trigger">M7, M7, M9</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-cli/src/config_load.rs:1-5</td>
+      <td>Config loading returns validated defaults; no file is ever read.</td>
+      <td><code>semd.toml</code>, <code>$XDG_CONFIG_HOME/semd/config.toml</code>, <code>--config</code>
+        and <code>--no-config</code> are all silently ignored.</td>
+      <td><span class="badge b-trigger">M9</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/lib.rs:5-6</td>
+      <td>Doc says side-by-side and word-level highlighting arrive in M5.</td>
+      <td>No two-column view, no intra-line diff.</td>
+      <td><span class="badge b-trigger">M5</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/lib.rs:50-51</td>
+      <td>An error variant exists solely to report an unimplemented feature.</td>
+      <td>The public error enum carries a variant that should not exist once M5 lands.</td>
+      <td><span class="badge b-trigger">M5</span> — delete the variant when it does</td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/side_by_side.rs:1-2</td>
+      <td>The whole module is a two-line stub that can only return an error.</td>
+      <td>Two-column layout.</td>
+      <td><span class="badge b-trigger">M5</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/word_diff.rs:1</td>
+      <td>Module is declared in <code>lib.rs</code> and contains one doc line, no code.</td>
+      <td>Word-level highlighting on changed lines.</td>
+      <td><span class="badge b-trigger">M5</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/layout.rs:18-19</td>
+      <td>Width math measures the raw string, ANSI escapes are not stripped first.</td>
+      <td>Any styled string passed in measures ~4 columns too wide per escape. Today every caller
+        truncates <em>before</em> styling, so the ceiling is not crossed — the comment is the only
+        thing holding that invariant.</td>
+      <td><span class="badge b-trigger">M5</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/raw.rs:3-4</td>
+      <td>File modes are not in the JSON contract, so mode-only changes render as a header with no
+        hunks.</td>
+      <td><code>chmod +x src/build.sh</code> produces a diff line that says nothing and a JSON entry
+        with no explanation.</td>
+      <td><span class="badge b-notrig">no-trigger</span> no milestone in the roadmap promises mode tracking</td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/stat.rs:3</td>
+      <td>“Symbol/block-move breakdowns arrive with M4/M6.”</td>
+      <td><code>--stat</code> shows file and line counts only, never the symbol counts the README
+        example shows.</td>
+      <td><span class="badge b-stale">stale</span> M4 is marked DONE and did not deliver it</td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-render/src/semantic.rs:1-5</td>
+      <td>“M4 minimal view”, no legend, no <code>--expanded</code> collapse.</td>
+      <td>Header has no symbol legend; files with &gt;30 symbol rows are never collapsed.</td>
+      <td><span class="badge b-trigger">M5</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-git/src/tree_diff.rs:23-25</td>
+      <td>“In M1 this is exactly a FileChange with empty symbols; semantic enrichment arrives in
+        M4.”</td>
+      <td><code>RawFileChange</code> is now just <code>type RawFileChange = FileChange</code>, a
+        redundant alias kept alive by two tests and one re-export.</td>
+      <td><span class="badge b-stale">stale</span> M4 is DONE; the distinction the comment describes no longer exists</td>
+    </tr>
+    <tr>
+      <td class="file">xtask/src/main.rs:8</td>
+      <td><code>cargo xtask bench</code> prints “criterion benchmarks arrive in M8” and exits 0.</td>
+      <td>No benchmarks exist; the performance targets in ARCHITECTURE §11 are unenforced.</td>
+      <td><span class="badge b-trigger">M8</span></td>
+    </tr>
+    <tr>
+      <td class="file">crates/semd-github/src/lib.rs:1-3</td>
+      <td>Placeholder crate: 4 lines, zero dependencies, zero tests.</td>
+      <td>An empty crate in the workspace that <code>cargo test --workspace</code> and
+        <code>cargo deny</code> both pay for.</td>
+      <td><span class="badge b-trigger">M7</span></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>20 markers · 1 with no trigger · 3 with a trigger that has already passed.</strong></p>
+
+<!-- ================= SECTION 3 ================= -->
+<h2>3 · Unmarked debt — no comment, so nothing ever tells you to go back</h2>
+<p>These are the ones that rot hardest, because there is no line in the source to grep for.</p>
+
+<div class="item">
+  <h4>1 · Worktree files are read from disk twice, with no size cap
+      (<code>crates/semd-git/src/worktree.rs:9-11</code>, <code>crates/semd-cli/src/app.rs:241-249</code>)</h4>
+  <p><span class="k">What:</span> <code>read_worktree_file</code> is a bare <code>std::fs::read</code>.
+  <code>change_for_delta</code> only checks <code>max_file_bytes</code> <em>after</em> the whole file is
+  in memory. Then the CLI reads the same file a second time for analysis, still with no cap.</p>
+  <p><span class="k">Concrete case:</span> a 2 GB untracked asset in the work tree is allocated in full,
+  rejected as “too large”, then allocated in full again. ~4 GB peak for one file.</p>
+  <p><span class="k">Fix:</span> stat first and skip over the cap, or pass the already-read bytes from
+  the diff into the analysis instead of re-reading. One of the two, not both.</p>
+</div>
+
+<div class="item">
+  <h4>2 · Every modified worktree file is read from disk twice
+      (<code>crates/semd-cli/src/app.rs:78-98</code>)</h4>
+  <p><span class="k">What:</span> <code>run_diff</code> loops over the diff and re-reads
+  <code>old_text</code>/<code>new_text</code> from the ODB or disk, although
+  <code>Repo::diff</code> has already read both sides to build the hunks.</p>
+  <p><span class="k">Concrete case:</span> <code>semd</code> on a 500-file working tree does 1000 file
+  reads instead of 500, and keeps two full copies of each file alive at different points.</p>
+  <p><span class="k">Fix:</span> let <code>Repo::diff</code> hand back the decoded text it already has,
+  or read it once in the CLI and pass it down. Delete the second path.</p>
+</div>
+
+<div class="item">
+  <h4>3 · <code>fuzzy_cross</code> can still scan every pair
+      (<code>crates/semd-analyze/src/symbols.rs:769-794</code>)</h4>
+  <p><span class="k">What:</span> for each unmatched old symbol it walks <em>all</em> new symbols. The
+  200-comparison cap increments only after a sketch is actually computed, and the loop
+  <code>continue</code>s instead of <code>break</code>ing once the cap is hit.</p>
+  <p><span class="k">Concrete case:</span> small symbols have no sketch, so
+  <code>sketch_similarity</code> returns <code>None</code> and <code>compared</code> never grows — the
+  cap never fires. A diff that leaves 100k symbols unmatched (a wholesale file re-organisation) does
+  ~10<sup>10</sup> kind/ratio checks. ARCHITECTURE §6.4 promises “maximum 200 candidate comparisons per
+  symbol”; the code counts comparisons, not visits.</p>
+  <p><span class="k">Fix:</span> <code>break</code> out of the inner loop when <code>compared &gt;= 200</code>,
+  and count every visited candidate. A few lines.</p>
+</div>
+
+<div class="item">
+  <h4>4 · Thirteen documented flags are rejected by clap
+      (<code>docs/CLI.md</code> §3 vs <code>crates/semd-cli/src/args.rs</code>)</h4>
+  <p><span class="k">What:</span> <code>--side-by-side --expanded --legend --no-legend
+  --min-confidence --only --no-symbols --sort --config --no-config --cache-dir --no-cache --jobs</code>
+  are all written up as the current contract in CLI.md.</p>
+  <p><span class="k">Concrete case:</span> verified against the built binary —
+  <code>semd --only renamed</code> → <code>error: unexpected argument '--only' found</code>, exit 2.
+  CLI.md opens with “Flags may be added, but existing flag names and semantics are stable within 0.x”,
+  so the doc claims stability for flags that do not exist.</p>
+  <p><span class="k">Fix:</span> mark the pending ones as “planned (M5/M8/M9)” in CLI.md until they
+  land. A table column, not code.</p>
+</div>
+
+<div class="item">
+  <h4>5 · README says there is no code yet (<code>README.md:15-16</code>)</h4>
+  <p><span class="k">What:</span> “Status: design + roadmap … No Rust code has been written yet.”</p>
+  <p><span class="k">Concrete case:</span> ~9,100 lines of Rust across 8 crates, 111 tests, 21
+  fixtures, and 4 merged milestone branches. A new reader stops at the first paragraph and leaves.</p>
+  <p><span class="k">Fix:</span> delete the two lines and point at the roadmap status board. Also
+  <code>README.md:103</code> still says “License MIT OR Apache-2.0 (planned)” while
+  <code>LICENSE-MIT</code>, <code>LICENSE-APACHE</code> and the workspace manifest already say
+  “MIT OR Apache-2.0”.</p>
+</div>
+
+<div class="item">
+  <h4>6 · <code>--untracked</code> is a flag that does nothing
+      (<code>crates/semd-cli/src/args.rs:86-88</code>)</h4>
+  <p><span class="k">What:</span> <code>pub untracked: bool</code> is declared and never read;
+  <code>app.rs:62</code> only reads <code>no_untracked</code>.</p>
+  <p><span class="k">Concrete case:</span> <code>semd --untracked</code> and bare <code>semd</code>
+  behave identically. It only exists to be the <code>conflicts_with</code> target of
+  <code>--no-untracked</code>.</p>
+  <p><span class="k">Fix:</span> drop the field and put <code>conflicts_with</code> on
+  <code>no_untracked</code> against nothing — or keep the flag and actually honour it. Right now the
+  help text advertises a no-op.</p>
+</div>
+
+<div class="item">
+  <h4>7 · Default output mode contradicts the docs
+      (<code>crates/semd-cli/src/app.rs:220</code> vs <code>docs/CLI.md:51</code>)</h4>
+  <p><span class="k">What:</span> CLI.md says <code>--mode</code> defaults to <code>semantic</code>;
+  the code defaults to <code>Raw</code> (a deliberate M1 decision, deferred to M5).</p>
+  <p><span class="k">Concrete case:</span> the README’s “Target output” block — the semantic view with
+  symbol rows — is not what you get from running <code>semd</code>. You get a unified diff.</p>
+  <p><span class="k">Fix:</span> one line in CLI.md saying “default <code>raw</code> until M5”, so the
+  doc stops promising the future tense.</p>
+</div>
+
+<div class="item">
+  <h4>8 · <code>semd symbols</code> hardcodes “rust” for every file
+      (<code>crates/semd-cli/src/app.rs:321, 340</code>)</h4>
+  <p><span class="k">What:</span> the JSON always writes <code>"language": "rust"</code> and the text
+  output always prints <code>(rust, N symbols)</code>, although the filter uses the real
+  <code>detect_language</code>.</p>
+  <p><span class="k">Concrete case:</span> invisible today because Rust is the only registered
+  language. M6 adds Python/TS/Go and the debug JSON starts lying about every non-Rust file — and
+  anything reading it will trust the field.</p>
+  <p><span class="k">Fix:</span> store the detected language on the tree entry and print it. A few
+  lines, before M6 rather than after.</p>
+</div>
+
+<div class="item">
+  <h4>9 · Two identical <code>dice</code> helpers
+      (<code>crates/semd-git/src/tree_diff.rs:527-532</code>, <code>crates/semd-analyze/src/similarity.rs:35-40</code>)</h4>
+  <p><span class="k">What:</span> same formula, same empty-input guard, same rounding, two copies in
+  two crates.</p>
+  <p><span class="k">Concrete case:</span> change the rounding in one and the file-similarity numbers
+  and the body-similarity numbers disagree — a bug that only shows up as “these two percentages don’t
+  match”.</p>
+  <p><span class="k">Fix:</span> keep <code>semd_core</code>’s, delete <code>semd-git</code>’s (it
+  already depends on core). ~6 lines removed.</p>
+</div>
+
+<div class="item">
+  <h4>10 · Whole repository held in memory by <code>semd symbols</code>
+      (<code>crates/semd-git/src/tree_read.rs:73-101</code>)</h4>
+  <p><span class="k">What:</span> every blob is read, and only <em>then</em> checked against
+  <code>max_bytes</code> — and every non-skipped blob is kept in one <code>Vec</code> until the walk
+  finishes.</p>
+  <p><span class="k">Concrete case:</span> peak memory ≈ the sum of every file in the commit, capped
+  per file at 2 MiB but not in aggregate. A 5k-file repo can hold tens of MB before any symbol is
+  extracted.</p>
+  <p><span class="k">Fix:</span> check the size before materialising (git gives you the blob size),
+  and process each entry instead of collecting them all.</p>
+</div>
+
+<div class="item">
+  <h4>11 · The total byte budget has no test (<code>crates/semd-git/src/tree_diff.rs:144-163</code>)</h4>
+  <p><span class="k">What:</span> <code>max_total_bytes</code> skips files past 64 MiB with an
+  explicit warning. <code>max_file_bytes</code> and <code>max_diff_lines_per_file</code> are both
+  covered by tests; this one is not — I grepped every <code>tests/</code> file for it and found none.</p>
+  <p><span class="k">Concrete case:</span> the “first file is always kept” rule
+  (<code>&amp;&amp; !files.is_empty()</code>) and the ordering dependence are exactly the kind of edge
+  a refactor silently breaks: a huge first file, then everything else skipped, or nothing skipped.</p>
+  <p><span class="k">Fix:</span> one integration test: two files, tiny budget, assert the first is kept
+  and the second carries <code>TooLarge</code>.</p>
+</div>
+
+<div class="item">
+  <h4>12 · Submodule entries are untested (<code>crates/semd-git/src/tree_diff.rs:194-213</code>)</h4>
+  <p><span class="k">What:</span> gitlink deltas short-circuit to <code>Skipped(Submodule)</code> with
+  no content. No test in any <code>tests/</code> file mentions submodules.</p>
+  <p><span class="k">Concrete case:</span> a repo with a submodule shows a row that says “content not
+  shown” — correct today, but nothing fails if a future change starts reading the gitlink as a blob.</p>
+  <p><span class="k">Fix:</span> one test in <code>crates/semd-git/tests/diff.rs</code>.</p>
+</div>
+
+<div class="item">
+  <h4>13 · Report artifacts sitting untracked in <code>docs/</code>
+      (<code>docs/audit-report.html</code>, <code>docs/shortcut-debt.html</code>)</h4>
+  <p><span class="k">What:</span> two generated HTML reports, neither committed, both in the
+  documentation folder — and both contain the text of the greps that find them, so every future sweep
+  of the tree matches them.</p>
+  <p><span class="k">Concrete case:</span> a <code>shortcut:</code> search today returns one hit, in a
+  report about the absence of <code>shortcut:</code> markers.</p>
+  <p><span class="k">Fix:</span> commit them, move them out of <code>docs/</code>, or delete them.
+  Leaving generated files untracked in a docs folder is how they become either lost or accidental
+  source of truth.</p>
+</div>
+
+<div class="item">
+  <h4>14 · <code>fuzzy_pairs</code> rebuilds and re-sorts its candidate list per symbol
+      (<code>crates/semd-analyze/src/symbols.rs:396-397</code>)</h4>
+  <p><span class="k">What:</span> inside the loop over old symbols it allocates a fresh
+  <code>Vec</code> of every unused new symbol and sorts it — once per old symbol.</p>
+  <p><span class="k">Concrete case:</span> 5,000 symbols in one file → 5,000 sorts of up to 5,000
+  entries, most of them thrown away after the 200-comparison break. Pure allocation churn.</p>
+  <p><span class="k">Fix:</span> build and sort the candidate list once before the loop. Net negative
+  lines.</p>
+</div>
+
+<p><strong>14 unmarked items · all of them rot silently, because none is greppable.</strong></p>
+
+<!-- ================= SECTION 4 ================= -->
+<h2>4 · Scheduled debt (has a trigger — listed for completeness)</h2>
+<p><code>docs/ROADMAP.md</code> carries 51 unchecked deliverable boxes across M5–M9, and the status
+board marks those five milestones <code>TODO</code>. Each names its own dependencies and estimate, so
+these are planned work, not rot:</p>
+<table>
+  <thead><tr><th>Milestone</th><th>What it opens up</th><th>Depends on</th></tr></thead>
+  <tbody>
+    <tr><td class="file">M5 Renderer polish</td><td>default <code>semantic</code> mode, legend, themes, side-by-side, word diff, <code>--only</code>/<code>--min-confidence</code></td><td>M4 (done)</td></tr>
+    <tr><td class="file">M6 Block moves, hints, languages</td><td>Python/TS/Go, <code>BlockMove</code>, extract/inline hints</td><td>M4, M5</td></tr>
+    <tr><td class="file">M7 GitHub PR / compare</td><td>everything in <code>semd-github</code> and the two stub commands</td><td>M1, M4</td></tr>
+    <tr><td class="file">M8 Performance + cache</td><td>benchmarks, parse cache, <code>--jobs</code>, warm-run budget</td><td>M4, M6</td></tr>
+    <tr><td class="file">M9 Release polish</td><td>config discovery, completions, man page, dist</td><td>all</td></tr>
+  </tbody>
+</table>
+
+<!-- ================= SECTION 5 ================= -->
+<h2>5 · How this was gathered</h2>
+<pre><span class="c"># the requested sweep</span>
+git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(shortcut|ponytail):'
+
+<span class="c"># every deferral-shaped comment, so the rows in §2 are not just marker hits</span>
+git grep --no-index --exclude-standard -niE '(not implemented|arrives? with|until M[0-9]|stub|placeholder|defer(red)?)'
+
+<span class="c"># release-checklist promises from AGENTS.md / ROADMAP</span>
+git grep --no-index --exclude-standard -nE '\b(TODO|FIXME|XXX|HACK|dbg!|println!)'
+git grep --no-index --exclude-standard -nE '\.(unwrap|expect)\('   <span class="c"># library crates, non-test only</span></pre>
+
+<p><strong>Verified by running the binary</strong> (not just reading it): all ten sampled documented
+flags were rejected by clap, as reported in §3 item 4.</p>
+
+<h3>Not checked</h3>
+<ul>
+  <li><code>cargo xtask ci</code> was not run — no claim here about whether the suite is currently
+  green.</li>
+  <li>Runtime behaviour on a large or hostile repository (no benchmark, no big-repo run).</li>
+  <li>The 51 unchecked roadmap boxes were read as a list, not verified against what the code already
+  does.</li>
+  <li><code>fixtures/</code> contents and snapshot correctness — only their counts (21 cases, 21
+  <code>facts.json</code>, 20 <code>stdout.txt</code>).</li>
+</ul>
+
+<div class="foot">
+  Count: 0 <code>shortcut:</code> markers (0 without a trigger) · 20 other deferral markers (1 without a trigger, 3 stale) · 14 unmarked debt items ·
+  generated 2026-11-21 · source tree unchanged
+</div>
+
+</div>
+</body>
+</html>

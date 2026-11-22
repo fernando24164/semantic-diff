@@ -25,8 +25,29 @@ pub struct AnalysisConfig {
     pub max_symbols_per_file: usize,
     /// Largest hint list per file (M6).
     pub max_hints_per_file: usize,
+    /// Total symbols across the whole diff (ARCH §11: 200,000).
+    #[serde(default = "default_max_total_symbols")]
+    pub max_total_symbols: usize,
+    /// Deepest accepted symbol nesting (ARCH §11: 12).
+    #[serde(default = "default_max_nesting_depth")]
+    pub max_nesting_depth: usize,
+    /// Most diff lines kept per file (ARCH §11: 100,000).
+    #[serde(default = "default_max_diff_lines_per_file")]
+    pub max_diff_lines_per_file: usize,
     /// Enabled parsers (M3+).
     pub languages: Vec<LanguageId>,
+}
+
+fn default_max_total_symbols() -> usize {
+    200_000
+}
+
+fn default_max_nesting_depth() -> usize {
+    12
+}
+
+fn default_max_diff_lines_per_file() -> usize {
+    100_000
 }
 
 impl Default for AnalysisConfig {
@@ -42,6 +63,9 @@ impl Default for AnalysisConfig {
             max_total_bytes: 64 * 1024 * 1024,
             max_symbols_per_file: 5_000,
             max_hints_per_file: 50,
+            max_total_symbols: default_max_total_symbols(),
+            max_nesting_depth: default_max_nesting_depth(),
+            max_diff_lines_per_file: default_max_diff_lines_per_file(),
             languages: vec![
                 LanguageId::Rust,
                 LanguageId::Python,
@@ -76,6 +100,16 @@ impl AnalysisConfig {
                 "max_file_bytes and max_total_bytes must be non-zero".into(),
             ));
         }
+        if self.max_symbols_per_file == 0 || self.max_total_symbols == 0 {
+            return Err(CoreError::InvalidConfig(
+                "max_symbols_per_file and max_total_symbols must be non-zero".into(),
+            ));
+        }
+        if self.max_nesting_depth == 0 || self.max_diff_lines_per_file == 0 {
+            return Err(CoreError::InvalidConfig(
+                "max_nesting_depth and max_diff_lines_per_file must be non-zero".into(),
+            ));
+        }
         if self.chunk_min_lines == 0 || self.chunk_max_lines < self.chunk_min_lines {
             return Err(CoreError::InvalidConfig(
                 "chunk_max_lines must be >= chunk_min_lines > 0".into(),
@@ -92,6 +126,29 @@ mod tests {
     #[test]
     fn defaults_validate() {
         AnalysisConfig::default().validate().unwrap();
+    }
+
+    #[test]
+    fn language_ids_parse_from_cli_spellings() {
+        use std::str::FromStr as _;
+        assert_eq!(LanguageId::from_str("rust").unwrap(), LanguageId::Rust);
+        assert_eq!(
+            LanguageId::from_str("TypeScript").unwrap(),
+            LanguageId::TypeScript
+        );
+        assert_eq!(LanguageId::from_str("JS").unwrap(), LanguageId::JavaScript);
+        assert!(LanguageId::from_str("klingon").is_err());
+    }
+
+    #[test]
+    fn new_caps_have_sane_defaults_and_validate() {
+        let c = AnalysisConfig::default();
+        assert_eq!(c.max_total_symbols, 200_000);
+        assert_eq!(c.max_nesting_depth, 12);
+        assert_eq!(c.max_diff_lines_per_file, 100_000);
+        let mut bad = c.clone();
+        bad.max_total_symbols = 0;
+        assert!(bad.validate().is_err());
     }
 
     #[test]

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>semd — shortcut debt ledger</title>
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#161a1f; --muted:#5b6470; --line:#e3e7ec;
+    --green:#067647; --greenbg:#d1fadf;
+    --red:#b42318; --redbg:#fee4e2;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:900px;margin:0 auto;padding:32px 20px 80px}
+  header.top{border-bottom:3px solid var(--ink);padding-bottom:18px;margin-bottom:26px}
+  h1{font-size:30px;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:14px}
+  h2{font-size:21px;margin:40px 0 14px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+  p{margin:9px 0}
+  code{font-family:var(--mono);font-size:.88em;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  pre{font-family:var(--mono);font-size:12.5px;line-height:1.5;background:#12161b;color:#e6edf3;
+    padding:14px 16px;border-radius:10px;overflow-x:auto;margin:10px 0}
+  pre .c{color:#8b98a5}
+  .verdict{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--green);
+    border-radius:10px;padding:16px 18px;margin:22px 0}
+  .verdict h3{margin:0 0 6px;font-size:17px;color:var(--green)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}
+  @media(max-width:640px){.stats{grid-template-columns:1fr}}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .stat .n{font-size:32px;font-weight:700;letter-spacing:-.02em}
+  .stat .l{font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+  tr:last-child td{border-bottom:none}
+  .badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;
+    text-transform:uppercase;padding:2px 8px;border-radius:999px}
+  .b-clean{background:var(--greenbg);color:var(--green)}
+  .b-notrig{background:var(--redbg);color:var(--red)}
+  .foot{color:var(--muted);font-size:13px;margin-top:34px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>Shortcut debt ledger</h1>
+  <div class="sub">semd — deferred-work markers (<code>shortcut:</code> / <code>ponytail:</code>) · report only, no files changed · 2026-11-21</div>
+</header>
+
+<div class="verdict">
+  <h3>No shortcut debt. Clean ledger.</h3>
+  <p>Zero deferral markers exist in the tree. Nothing has been deferred into a comment and
+  forgotten, so there is no rot to chase down.</p>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="n">0</div><div class="l">Markers found</div></div>
+  <div class="stat"><div class="n">0</div><div class="l">Without a trigger</div></div>
+  <div class="stat"><div class="n">0</div><div class="l">Files carrying debt</div></div>
+</div>
+
+<h2>Ledger</h2>
+<p>No rows. The table below is the empty result set, kept so later runs diff against a stable shape.</p>
+<table>
+  <thead>
+    <tr><th>File:line</th><th>What was simplified</th><th>Ceiling</th><th>Upgrade trigger</th></tr>
+  </thead>
+  <tbody>
+    <tr><td colspan="4" style="color:var(--muted)">— no markers —</td></tr>
+  </tbody>
+</table>
+
+<h2>How this was gathered</h2>
+<p>Whole-tree grep for comment-position deferral markers, skipping <code>.git</code> and everything
+<code>.gitignore</code> already ignores:</p>
+<pre><span class="c"># primary sweep</span>
+git grep --no-index --exclude-standard -nE '(#|//|/[*]) ?(shortcut|ponytail):'
+
+<span class="c"># safety net: any occurrence of the marker word at all, case-insensitive,
+# so markers written as /* shortcut: … */, #shortcut:, or UPPERCASE are not missed</span>
+grep -rniE --exclude-dir=.git --exclude-dir=target '(shortcut|ponytail)[[:space:]]*:' .</pre>
+
+<p>Both sweeps returned nothing. The only strings in the repository containing the word
+<code>shortcut</code> or <code>ponytail</code> are prose, not deferral markers:</p>
+<table>
+  <thead><tr><th>Location</th><th>Text</th><th>Verdict</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>docs/ADR/0005-file-similarity.md:26</code></td>
+      <td>“same identical-blob shortcut.”</td>
+      <td><span class="badge b-clean">not a marker</span> describes an algorithmic fast path in an ADR, not a deferral</td>
+    </tr>
+    <tr>
+      <td><code>docs/audit-report.html:811</code></td>
+      <td>“the ponytail-audit pass”</td>
+      <td><span class="badge b-clean">not a marker</span> refers to the audit tooling that produced that report</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Legend for future runs</h2>
+<p>When a marker <em>is</em> added, each row must name both a ceiling (the limit the simplification
+accepts) and an upgrade trigger (the condition that makes the simplification wrong). A marker that
+names no trigger is tagged <span class="badge b-notrig">no-trigger</span> — those are the ones that
+rot silently, because nothing ever tells you to go back.</p>
+
+<div class="foot">
+  Count: 0 markers · 0 lack a trigger · generated 2026-11-21 · source tree unchanged
+</div>
+
+</div>
+</body>
+</html>

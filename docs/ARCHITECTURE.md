@@ -491,6 +491,9 @@ pub struct AnalysisConfig {
     pub max_total_bytes: u64,         // default 64 MiB
     pub max_symbols_per_file: usize,  // default 5_000
     pub max_hints_per_file: usize,    // default 50
+    pub max_total_symbols: usize,     // default 200_000
+    pub max_nesting_depth: usize,     // default 12
+    pub max_diff_lines_per_file: usize, // default 100_000
     pub languages: Vec<LanguageId>,   // enabled parsers
 }
 ```
