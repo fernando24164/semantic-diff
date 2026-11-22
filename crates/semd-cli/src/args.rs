@@ -123,6 +123,11 @@ pub struct DiffArgs {
     #[arg(long)]
     pub no_renames: bool,
 
+    /// Comma-separated languages to analyze (`rust,python,typescript,javascript,go`).
+    /// Files in other languages are shown raw.
+    #[arg(long)]
+    pub lang: Option<String>,
+
     /// Exit 1 when any change is present.
     #[arg(long)]
     pub exit_code: bool,

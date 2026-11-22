@@ -28,10 +28,15 @@ fn stub(message: &str) -> i32 {
 fn run_diff(args: DiffArgs) -> i32 {
     logging::init(args.verbose, args.quiet);
 
-    let config = match config_load::load() {
+    let mut config = match config_load::load() {
         Ok(c) => c,
         Err(e) => return fail(&e),
     };
+    match parse_languages(args.lang.as_deref()) {
+        Ok(Some(langs)) => config.languages = langs,
+        Ok(None) => {}
+        Err(e) => return fail(&e),
+    }
 
     let revspec = match build_revspec(&args) {
         Ok(r) => r,
@@ -148,6 +153,26 @@ fn run_diff(args: DiffArgs) -> i32 {
         return exit::CHANGES;
     }
     exit::SUCCESS
+}
+
+/// Parse `--lang a,b`: comma-separated language ids (CLI.md §3).
+/// Returns `Ok(None)` when the flag was absent (keep configured defaults).
+fn parse_languages(raw: Option<&str>) -> Result<Option<Vec<semd_core::LanguageId>>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let mut langs = Vec::new();
+    for part in raw.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        langs.push(part.parse::<semd_core::LanguageId>()?);
+    }
+    if langs.is_empty() {
+        return Err("--lang needs at least one language".into());
+    }
+    Ok(Some(langs))
 }
 
 fn build_revspec(args: &DiffArgs) -> Result<RevSpec, String> {

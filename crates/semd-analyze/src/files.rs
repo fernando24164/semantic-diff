@@ -72,8 +72,8 @@ pub fn prepare(
 
     // Language from the new path, else the old path.
     let probe = new_path.as_ref().or(old_path.as_ref());
-    let language = probe.and_then(semd_parse::detect_language);
-    if language.is_none() {
+    let language = probe.and_then(semd_parse::detect_language).map(|l| l.id());
+    let Some(language) = language else {
         change.analysis = AnalysisState::Skipped {
             reason: SkipReason::UnsupportedLanguage,
         };
@@ -89,7 +89,26 @@ pub fn prepare(
             old: None,
             new: None,
         };
+    };
+    if !config.languages.contains(&language) {
+        change.language = Some(language);
+        change.analysis = AnalysisState::Skipped {
+            reason: SkipReason::UnsupportedLanguage,
+        };
+        change.warnings.push(Warning {
+            code: WarningCode::UnsupportedLanguage,
+            path: probe.cloned(),
+            message: "language disabled via --lang/config; shown raw only".into(),
+        });
+        return FileWork {
+            change,
+            old_path,
+            new_path,
+            old: None,
+            new: None,
+        };
     }
+    change.language = Some(language);
 
     let mut old = None;
     let mut new = None;

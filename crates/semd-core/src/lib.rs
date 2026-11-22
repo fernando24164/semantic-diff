@@ -44,3 +44,42 @@ pub enum LanguageId {
     JavaScript,
     Go,
 }
+
+impl LanguageId {
+    /// All languages known to the data model (parse support arrives per-milestone).
+    pub const ALL: &'static [LanguageId] = &[
+        LanguageId::Rust,
+        LanguageId::Python,
+        LanguageId::TypeScript,
+        LanguageId::JavaScript,
+        LanguageId::Go,
+    ];
+
+    /// CLI spelling (`CLI.md` §3 `--lang`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LanguageId::Rust => "rust",
+            LanguageId::Python => "python",
+            LanguageId::TypeScript => "typescript",
+            LanguageId::JavaScript => "javascript",
+            LanguageId::Go => "go",
+        }
+    }
+}
+
+impl std::str::FromStr for LanguageId {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "rust" | "rs" => Ok(LanguageId::Rust),
+            "python" | "py" => Ok(LanguageId::Python),
+            "typescript" | "ts" => Ok(LanguageId::TypeScript),
+            "javascript" | "js" => Ok(LanguageId::JavaScript),
+            "go" => Ok(LanguageId::Go),
+            other => Err(format!(
+                "unknown language '{other}'; expected one of rust,python,typescript,javascript,go"
+            )),
+        }
+    }
+}
