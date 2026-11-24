@@ -7,9 +7,6 @@
 /// keys so an algorithm change can never serve stale results.
 pub const FINGERPRINT_ALGO_VERSION: u32 = 1;
 
-/// Minimum body tokens before a sketch is computed (M4 thresholds).
-pub const MIN_SKETCH_TOKENS_DEFAULT: u32 = 20;
-
 /// Stable content hashes of a symbol body/signature/docs.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fingerprint {
