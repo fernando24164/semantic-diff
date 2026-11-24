@@ -24,14 +24,11 @@ impl Language {
             Language::Rust => &["rs"],
         }
     }
-
-    /// Grammar crate name (for diagnostics and the support table).
-    pub fn grammar(self) -> &'static str {
-        match self {
-            Language::Rust => "tree-sitter-rust",
-        }
-    }
 }
+
+/// Every language the registry knows. Single source of truth for
+/// extension-based detection below.
+pub const ALL_LANGUAGES: &[Language] = &[Language::Rust];
 
 /// Detect the language from the file extension. Extensionless files and
 /// unknown extensions return `None` (shebang detection is M6).
@@ -41,10 +38,10 @@ pub fn detect_language(path: &RepoPath) -> Option<Language> {
     if !path.0.contains('.') || ext.is_empty() {
         return None;
     }
-    match ext {
-        "rs" => Some(Language::Rust),
-        _ => None,
-    }
+    ALL_LANGUAGES
+        .iter()
+        .copied()
+        .find(|language| language.extensions().contains(&ext))
 }
 
 #[cfg(test)]
@@ -59,5 +56,15 @@ mod tests {
         );
         assert_eq!(detect_language(&RepoPath::new("Makefile")), None);
         assert_eq!(detect_language(&RepoPath::new("run.py")), None);
+    }
+
+    #[test]
+    fn detection_agrees_with_declared_extensions() {
+        for language in ALL_LANGUAGES {
+            for ext in language.extensions() {
+                let path = RepoPath::new(&format!("src/file.{ext}"));
+                assert_eq!(detect_language(&path), Some(*language));
+            }
+        }
     }
 }
