@@ -5,7 +5,7 @@ use std::io::{IsTerminal as _, Write as _};
 use semd_git::{DiffRequest, Repo, RevSpec};
 use semd_render::{layout, theme, RenderError, RenderMode, RenderOptions};
 
-use crate::{args::*, config_load, exit, logging};
+use crate::{args::*, config_load, exit};
 
 /// Run the CLI. Returns the process exit code; all errors are already
 /// reported as `semd: error: ...` on stderr.
@@ -26,8 +26,6 @@ fn stub(message: &str) -> i32 {
 }
 
 fn run_diff(args: DiffArgs) -> i32 {
-    logging::init(args.verbose, args.quiet);
-
     let mut config = match config_load::load() {
         Ok(c) => c,
         Err(e) => return fail(&e),
@@ -321,8 +319,6 @@ fn extract_symbol_file<'a>(
 /// Output format is explicitly unstable (ADR-0004); parse `--json` only in
 /// tests, never in integrations.
 fn run_symbols(args: SymbolsArgs) -> i32 {
-    logging::init(0, false);
-
     let config = match config_load::load() {
         Ok(c) => c,
         Err(e) => return fail(&e),

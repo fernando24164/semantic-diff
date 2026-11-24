@@ -88,8 +88,6 @@ known subcommand or flag, it is treated as `REVSPEC`.
 | `--no-cache` | off | Disable parse cache (M8+). |
 | `--jobs <N>` | logical CPUs | Parallelism for parsing. |
 | `--exit-code` | off | Exit 1 when any change is present. |
-| `-q, --quiet` | off | Suppress warnings on stderr. |
-| `-v, --verbose` | off | Repeatable; diagnostics to stderr (`-vv` = debug). |
 
 ### Examples
 
@@ -389,7 +387,6 @@ hiding changed files is dangerous in review.
 
 - Errors go to stderr as `semd: error: <message>`; unknown flags print a clap usage hint.
 - A single file failing analysis is a warning, not an error; the exit code stays 0.
-- `--quiet` suppresses warnings, never errors.
 - Broken pipe (`| head`) exits 0 silently, matching standard CLI behavior.
 
 ---

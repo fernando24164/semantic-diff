@@ -2,7 +2,7 @@
 //!
 //! Implemented now: `semd [REVSPEC]`, `semd diff`, `--staged`,
 //! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
-//! `--context`, `--no-renames`, `--exit-code`, `-q/-v`, `semd symbols`
+//! `--context`, `--no-renames`, `--exit-code`, `semd symbols`
 //! (debug, unstable output). Deferred: `pr`, `compare`, `completions`
 //! (stubs that fail cleanly with exit 2), config-file flags (M9),
 //! `--jobs`, `--no-cache`, filters (M4/M5).
@@ -131,13 +131,6 @@ pub struct DiffArgs {
     /// Exit 1 when any change is present.
     #[arg(long)]
     pub exit_code: bool,
-
-    /// Suppress warnings on stderr.
-    #[arg(short, long)]
-    pub quiet: bool,
-    /// Repeat for more diagnostics on stderr (`-vv` = debug).
-    #[arg(short, long, action = clap::ArgAction::Count)]
-    pub verbose: u8,
 
     /// Path filters (git pathspec rules).
     #[arg(last = true)]

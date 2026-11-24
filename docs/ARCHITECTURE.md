@@ -188,7 +188,6 @@ semantic-diff/
 │   │       ├── args.rs             # clap derive definitions
 │   │       ├── app.rs              # orchestration for each command
 │   │       ├── config_load.rs      # user/repo/CLI merge, discovery
-│   │       ├── logging.rs          # tracing init (-v/-vv, RUST_LOG)
 │   │       └── exit.rs             # ExitCode constants
 │   └── semd-testkit/
 │       ├── Cargo.toml
@@ -861,7 +860,6 @@ render options (no command execution, no paths outside the repo).
 - Per-file analysis failures are **not** fatal: recorded in `FileChange.analysis = Failed(..)`
   and rendered as a warning; exit code stays 0.
 - Fatal: not a git repo, bad revspec, bad config, no PR access, invalid CLI combination.
-- `RUST_LOG`/`-v` controls `tracing` diagnostics on stderr; renderer output stays on stdout.
 - All output is plain UTF-8. Non-UTF-8 source is lossy-decoded with a warning. Non-UTF-8 paths are
   shown lossily for identification but skipped with `NonUtf8Path`; they are never opened through
   the mangled name.
@@ -998,7 +996,6 @@ license check, and an entry here.
 | `ureq` + rustls | Small blocking HTTP for GitHub | `reqwest` (heavy), `octocrab` (opinionated) | MIT/Apache-2.0 |
 | `postcard` + `zstd` | Compact parse cache (M8) | `bincode`, `redb` | MIT/Apache-2.0 |
 | `fd-lock` | Advisory locks for clone/parse cache | `fs2`, lock-by-create | MIT/Apache-2.0 |
-| `tracing` + subscriber | Diagnostics on stderr | `log` | MIT |
 | `insta`, `assert_cmd`, `predicates`, `tempfile`, `wiremock`, `criterion`, `clap_mangen`, `xshell` | Test/dev tooling | — | MIT/Apache-2.0 |
 | `cargo-deny` (CI tool) | License/advisory gate | manual | MIT/Apache-2.0 |
 
