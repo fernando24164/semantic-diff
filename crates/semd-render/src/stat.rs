@@ -76,12 +76,39 @@ fn file_counts(file: &semd_core::FileChange) -> (u32, u32) {
     (added, removed)
 }
 
-/// Tiny `+++/---` histogram scaled to the change size.
+/// Tiny `+++/---` histogram scaled to the change size. A file with only
+/// deletions gets no `+` at all.
 fn mini_graph(added: u32, removed: u32) -> String {
     let total = (added + removed).min(20) as usize;
     if total == 0 {
         return String::new();
     }
-    let plus = ((added as usize * total) / (added + removed) as usize).max(1);
+    let plus = if added == 0 {
+        0
+    } else {
+        ((added as usize * total) / (added + removed) as usize).max(1)
+    };
     format!("{}{}", "+".repeat(plus), "-".repeat(total - plus))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mini_graph;
+
+    #[test]
+    fn deletion_only_file_draws_no_plus() {
+        assert_eq!(mini_graph(0, 1), "-");
+        assert_eq!(mini_graph(0, 20), "--------------------");
+    }
+
+    #[test]
+    fn addition_only_file_draws_no_minus() {
+        assert_eq!(mini_graph(1, 0), "+");
+        assert_eq!(mini_graph(20, 0), "++++++++++++++++++++");
+    }
+
+    #[test]
+    fn mixed_change_keeps_at_least_one_plus() {
+        assert_eq!(mini_graph(1, 4), "+----");
+    }
 }
