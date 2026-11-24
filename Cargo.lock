@@ -796,6 +796,7 @@ dependencies = [
  "semd-parse",
  "semd-render",
  "semd-testkit",
+ "serde",
  "serde_json",
  "tempfile",
  "terminal_size",

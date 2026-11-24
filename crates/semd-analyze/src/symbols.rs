@@ -1064,24 +1064,24 @@ fn removed_in_span(hunks: &[Hunk], span: &LineSpan) -> u32 {
         .count() as u32
 }
 
-/// True when any source-side hunk line (context included) falls inside the
-/// old span.
+/// True when any changed source-side line falls inside the old span.
 fn touched_old(hunks: &[Hunk], span: &LineSpan) -> bool {
     hunks.iter().any(|h| {
         h.lines.iter().any(|l| {
-            l.old_lineno
-                .is_some_and(|n| n >= span.start && n <= span.end)
+            l.kind != semd_core::DiffLineKind::Context
+                && l.old_lineno
+                    .is_some_and(|n| n >= span.start && n <= span.end)
         })
     })
 }
 
-/// True when any destination-side hunk line (context included) falls inside
-/// the new span.
+/// True when any changed destination-side line falls inside the new span.
 fn touched_new(hunks: &[Hunk], span: &LineSpan) -> bool {
     hunks.iter().any(|h| {
         h.lines.iter().any(|l| {
-            l.new_lineno
-                .is_some_and(|n| n >= span.start && n <= span.end)
+            l.kind != semd_core::DiffLineKind::Context
+                && l.new_lineno
+                    .is_some_and(|n| n >= span.start && n <= span.end)
         })
     })
 }

@@ -143,6 +143,8 @@ Expected: snapshots match `fixtures/**/stdout.txt`; binary files print the binar
 revspec exits 2 with `semd: error:`; running the same command twice is byte-identical.
 
 **Completion notes (M1, `feat/git-ingestion`):**
+- Post-M1 audit fix: non-UTF-8 paths are skipped with an explicit reason and warning instead of
+  being opened through a mangled name (ADR-0006).
 - Branch is `feat/git-ingestion` (human request) instead of `milestone/m1-*`.
 - `revspec/{two-dot,three-dot}` need 3+ commits, so they live as integration tests
   (`crates/semd-git/tests/revspec.rs`) rather than `old/`+`new/` fixtures; see
@@ -249,6 +251,8 @@ Expected: fixture `fixtures/rust/symbol-tree/` matches `facts.json`; no symbol n
 macro body; impl methods appear once, not twice.
 
 **Completion notes (M3, `feat/rust-symbol-extraction`):**
+- Post-M3 audit fixes: `semd symbols` filters unsupported languages before blob reads, streams
+  per-file JSON, and enforces per-file/total symbol caps.
 - One global query + ancestry classification in code (no second query, no
   double counting); `function_signature_item` covers bodiless trait methods.
 - Signature trailing `;`/`=` trimmed like `{`/`:` (declarators, not
@@ -312,10 +316,13 @@ cargo run -p semd-cli -- --from <sha1> --to <sha2> --json \
 ```
 
 Expected: fixture facts all match; formatting-only produces no body deltas (the symbol may be
-marked `reformatted` when a hunk intersects its span); duplicate getters produce no rename claims;
-two consecutive runs are identical.
+marked `reformatted` when a changed hunk line intersects its span; context lines do not count);
+duplicate getters produce no rename claims; two consecutive runs are identical.
 
 **Completion notes (M4, `feat/symbol-matching`):**
+- Post-M4 audit fixes: semantic loose hunks now retain any changed line outside symbol spans, and
+  context lines no longer mark untouched symbols as reformatted
+  (`fixtures/rust/loose-change-after-symbol`).
 - New crate `semd-analyze` (+`rayon`, pre-listed in ARCHITECTURE §14): parallel
   parse, sequential deterministic matching (identity → exact body →
   fuzzy ≥ 0.82/0.85, ambiguity-guarded, 200-candidate cap).

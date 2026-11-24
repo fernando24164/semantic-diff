@@ -190,6 +190,31 @@ fn symbols_head_json_lists_rust_symbols() {
 }
 
 #[test]
+fn symbols_json_streams_multiple_files_as_one_document() {
+    let t = TestRepo::init();
+    t.write("a.rs", "fn a() {}\n");
+    t.write("b.rs", "fn b() {}\n");
+    t.commit("base");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["symbols", "HEAD", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let paths: Vec<&str> = value["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(paths, vec!["a.rs", "b.rs"]);
+}
+
+#[test]
 fn symbols_rejects_ranges() {
     let t = TestRepo::init();
     t.write("src/lib.rs", "fn f() {}\n");
@@ -257,6 +282,102 @@ fn symbols_broken_pipe_exits_zero() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(output.stderr.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_worktree_path_is_skipped_with_warning() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let t = TestRepo::init();
+    let path = t.path().join(OsStr::from_bytes(b"caf\xe9.rs"));
+    std::fs::write(&path, b"fn alpha() {}\n").unwrap();
+    let _base = t.commit("base");
+    std::fs::write(&path, b"fn alpha() { 1 }\n").unwrap();
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--json-compact"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["files"].as_array().unwrap().len(), 1, "{value}");
+    assert_eq!(value["files"][0]["analysis"]["reason"], "non_utf8_path");
+    assert_eq!(value["files"][0]["warnings"][0]["code"], "non_utf8");
+    assert_eq!(value["files"][0]["symbols"], serde_json::json!([]));
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--mode", "semantic", "--theme", "mono"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("caf\u{fffd}.rs"), "{text}");
+    assert!(text.contains("non-UTF-8 path"), "{text}");
+    assert!(!text.contains("<unknown>"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn symbols_reports_non_utf8_paths_instead_of_omitting_them() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let t = TestRepo::init();
+    let dir = t.path().join(OsStr::from_bytes(b"caf\xe9"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("lib.rs"), b"fn alpha() {}\n").unwrap();
+    t.commit("base");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["symbols", "HEAD", "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let files = value["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1, "{value}");
+    assert_eq!(files[0]["path"], "caf\u{fffd}/lib.rs");
+    assert_eq!(files[0]["skipped"], "non_utf8_path");
+    assert_eq!(files[0]["symbols"], serde_json::json!([]));
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_to_non_utf8_path_keeps_rename_status() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let t = TestRepo::init();
+    t.write("old.rs", "fn alpha() {}\n");
+    let base = t.commit("base");
+    t.remove("old.rs");
+    let path = t.path().join(OsStr::from_bytes(b"caf\xe9.rs"));
+    std::fs::write(&path, b"fn alpha() {}\n").unwrap();
+    let head = t.commit("rename");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json-compact"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(value["files"].as_array().unwrap().len(), 1, "{value}");
+    assert_eq!(value["files"][0]["status"]["kind"], "renamed");
+    assert_eq!(value["files"][0]["analysis"]["reason"], "non_utf8_path");
 }
 
 #[test]

@@ -146,6 +146,7 @@ pub enum SkipReason {
     TooLarge,
     Submodule,
     LfsPointer,
+    NonUtf8Path,
 }
 
 #[cfg(test)]

@@ -243,6 +243,56 @@ fn semantic_mono_snapshot() {
 }
 
 #[test]
+fn semantic_keeps_changed_lines_outside_symbol_spans() {
+    let mut cs = sample_changeset();
+    let file = &mut cs.files[0];
+    file.hunks[0].old_lines = 4;
+    file.hunks[0].new_lines = 4;
+    file.hunks[0].lines.push(DiffLine {
+        kind: DiffLineKind::Removed,
+        old_lineno: Some(4),
+        new_lineno: None,
+        text: "// old outside".into(),
+    });
+    file.hunks[0].lines.push(DiffLine {
+        kind: DiffLineKind::Added,
+        old_lineno: None,
+        new_lineno: Some(4),
+        text: "// outside the symbol".into(),
+    });
+    let opts = RenderOptions {
+        mode: RenderMode::Semantic,
+        theme: Theme::Mono,
+        color_enabled: false,
+        width: 80,
+        context: 3,
+    };
+    let mut buf = Vec::new();
+    semd_render::render(&cs, &opts, &mut buf).unwrap();
+    let text = String::from_utf8(buf).unwrap();
+    assert!(text.contains("+// outside the symbol"), "{text}");
+    assert!(text.contains("-// old outside"), "{text}");
+}
+
+#[test]
+fn semantic_suppresses_hunks_whose_changes_are_inside_symbols() {
+    let mut cs = sample_changeset();
+    cs.files.truncate(1);
+    let opts = RenderOptions {
+        mode: RenderMode::Semantic,
+        theme: Theme::Mono,
+        color_enabled: false,
+        width: 80,
+        context: 3,
+    };
+    let mut buf = Vec::new();
+    semd_render::render(&cs, &opts, &mut buf).unwrap();
+    let text = String::from_utf8(buf).unwrap();
+    assert!(!text.contains("@@"), "{text}");
+    assert!(!text.contains("+    new_call();"), "{text}");
+}
+
+#[test]
 fn semantic_color_uses_roles() {
     let text = render(RenderMode::Semantic, Theme::Default, true);
     assert!(

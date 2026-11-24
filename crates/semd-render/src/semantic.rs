@@ -143,7 +143,11 @@ fn file_header(file: &FileChange, styler: &Styler, mono: bool) -> String {
         }
         (Some(old), _) => old.path.to_string(),
         (None, Some(new)) => new.path.to_string(),
-        (None, None) => "<unknown>".into(),
+        (None, None) => file
+            .warnings
+            .iter()
+            .find_map(|warning| warning.path.as_ref().map(|path| path.0.clone()))
+            .unwrap_or_else(|| "<unknown>".into()),
     };
     let status = match file.status {
         semd_core::FileStatus::Added => "added".to_owned(),
@@ -190,6 +194,7 @@ fn skip_reason(reason: &semd_core::SkipReason) -> &'static str {
         semd_core::SkipReason::TooLarge => "too large",
         semd_core::SkipReason::Submodule => "submodule",
         semd_core::SkipReason::LfsPointer => "lfs pointer",
+        semd_core::SkipReason::NonUtf8Path => "non-UTF-8 path",
     }
 }
 
@@ -368,7 +373,8 @@ fn row_tag(d: &SymbolDelta, mono: bool) -> String {
     }
 }
 
-/// Hunks touching no symbol span on either side.
+/// Hunks with at least one changed line outside every symbol span on that
+/// side. Context alone never makes a hunk loose.
 fn loose_hunks(file: &FileChange) -> Vec<&semd_core::Hunk> {
     let spans: Vec<(semd_core::LineSpan, semd_core::LineSpan)> = file
         .symbols
@@ -381,15 +387,25 @@ fn loose_hunks(file: &FileChange) -> Vec<&semd_core::Hunk> {
     file.hunks
         .iter()
         .filter(|h| {
-            !spans.iter().any(|(from, to)| {
-                hunk_hits(h.old_start, h.old_lines, from) || hunk_hits(h.new_start, h.new_lines, to)
+            h.lines.iter().any(|line| match line.kind {
+                semd_core::DiffLineKind::Added => {
+                    outside_spans(line.new_lineno, spans.iter().map(|(_, to)| to))
+                }
+                semd_core::DiffLineKind::Removed => {
+                    outside_spans(line.old_lineno, spans.iter().map(|(from, _)| from))
+                }
+                semd_core::DiffLineKind::Context => false,
             })
         })
         .collect()
 }
 
-fn hunk_hits(start: u32, lines: u32, span: &semd_core::LineSpan) -> bool {
-    let last = start + lines.saturating_sub(1);
-    let last = if lines == 0 { start } else { last };
-    last >= span.start && start <= span.end
+fn outside_spans<'a>(
+    line: Option<u32>,
+    mut spans: impl Iterator<Item = &'a semd_core::LineSpan>,
+) -> bool {
+    let Some(line) = line else {
+        return true;
+    };
+    !spans.any(|span| line >= span.start && line <= span.end)
 }

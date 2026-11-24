@@ -26,6 +26,7 @@ pub enum TreeSkip {
     TooLarge,
     Binary,
     Submodule,
+    NonUtf8Path,
     /// Not read: the running total would exceed the budget.
     TotalBudget,
 }
@@ -33,31 +34,36 @@ pub enum TreeSkip {
 impl super::Repo {
     /// List files in `commit` with their bytes, sorted by path for
     /// determinism. `path_prefix` limits the walk before any blob is read;
-    /// files past `max_total_bytes` are returned with [`TreeSkip::TotalBudget`]
-    /// and never loaded.
+    /// `accept` filters supported files before any blob is read. Files past
+    /// `max_total_bytes` are returned with [`TreeSkip::TotalBudget`] and
+    /// never loaded. Non-UTF-8 names are reported with
+    /// [`TreeSkip::NonUtf8Path`] rather than omitted.
     pub fn read_tree(
         &self,
         commit: &semd_core::CommitId,
         max_bytes: u64,
         max_total_bytes: u64,
         path_prefix: Option<&str>,
+        mut accept: impl FnMut(&RepoPath) -> bool,
     ) -> Result<Vec<TreeEntry>, GitError> {
         let oid = git2::Oid::from_bytes(&commit.0).map_err(|_| GitError::Sha256Unsupported)?;
         let commit = self.inner.find_commit(oid).map_err(GitError::from)?;
-        let tree = commit.tree().map_err(GitError::from)?;
-        // Collect (path, blob, kind) first: the walk callback cannot fail,
-        // so blob reads (which can) happen afterwards.
-        let mut listed: Vec<(RepoPath, BlobId, Option<git2::ObjectType>)> = Vec::new();
-        tree.walk(git2::TreeWalkMode::PreOrder, |root, entry| {
-            // Directories are traversed, not reported.
-            if entry.kind() == Some(git2::ObjectType::Tree) {
-                return git2::TreeWalkResult::Ok;
-            }
-            let Some(name) = entry.name() else {
-                return git2::TreeWalkResult::Ok;
-            };
-            if let Ok(blob) = oid_to_blob(&entry.id()) {
-                let path = RepoPath::new(&format!("{root}{name}"));
+        // Collect raw paths first. An iterative walk keeps invalid UTF-8
+        // directory names out of git2's UTF-8 callback root and avoids
+        // unbounded recursion on hostile trees.
+        let mut listed: Vec<(Vec<u8>, BlobId, Option<git2::ObjectType>)> = Vec::new();
+        let mut stack = vec![(commit.tree_id(), Vec::new())];
+        while let Some((tree_id, root)) = stack.pop() {
+            let tree = self.inner.find_tree(tree_id).map_err(GitError::from)?;
+            for entry in tree.iter() {
+                let mut raw_path = root.clone();
+                raw_path.extend_from_slice(entry.name_bytes());
+                if entry.kind() == Some(git2::ObjectType::Tree) {
+                    raw_path.push(b'/');
+                    stack.push((entry.id(), raw_path));
+                    continue;
+                }
+                let path = RepoPath::new(&String::from_utf8_lossy(&raw_path));
                 let matches = path_prefix.map_or(true, |prefix| {
                     path.0 == prefix
                         || path
@@ -65,18 +71,31 @@ impl super::Repo {
                             .strip_prefix(prefix)
                             .is_some_and(|rest| rest.starts_with('/'))
                 });
-                if matches {
-                    listed.push((path, blob, entry.kind()));
+                if matches && accept(&path) {
+                    if let Ok(blob) = oid_to_blob(&entry.id()) {
+                        listed.push((raw_path, blob, entry.kind()));
+                    }
                 }
             }
-            git2::TreeWalkResult::Ok
-        })
-        .map_err(GitError::from)?;
+        }
+        // Budget order follows exact path bytes, not lossy display text.
+        listed.sort_by(|a, b| a.0.cmp(&b.0));
 
         let mut out = Vec::with_capacity(listed.len());
         let mut total_bytes: u64 = 0;
         let mut budget_exhausted = false;
-        for (path, blob, kind) in listed {
+        for (raw_path, blob, kind) in listed {
+            let valid_utf8 = std::str::from_utf8(&raw_path).is_ok();
+            let path = RepoPath::new(&String::from_utf8_lossy(&raw_path));
+            if !valid_utf8 {
+                out.push(TreeEntry {
+                    path,
+                    blob,
+                    bytes: None,
+                    skip: Some(TreeSkip::NonUtf8Path),
+                });
+                continue;
+            }
             // Submodules point at commits, not blobs: record without content.
             if kind != Some(git2::ObjectType::Blob) {
                 out.push(TreeEntry {

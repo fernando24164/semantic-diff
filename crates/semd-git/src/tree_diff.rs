@@ -189,7 +189,7 @@ impl Repo {
         let warn_path = new_path.clone().or_else(|| old_path.clone());
         // Skeleton rename kind from exact path bytes (case-sensitive).
         // Similarity is attached once both sides are read.
-        let rename_kind = rename_kind_of(delta, old_path.as_ref(), new_path.as_ref());
+        let rename_kind = rename_kind_of(delta, delta.old_file().path(), delta.new_file().path());
 
         // Submodules: show the entry, never the content.
         if delta.old_file().mode() == GITLINK_MODE || delta.new_file().mode() == GITLINK_MODE {
@@ -232,6 +232,25 @@ impl Repo {
         } else {
             0
         };
+        if [delta.old_file().path(), delta.new_file().path()]
+            .into_iter()
+            .flatten()
+            .any(|path| path.to_str().is_none())
+        {
+            let old_blob = old_side_blob(delta)?;
+            let new_blob = match head {
+                Target::Worktree => None,
+                Target::Commit(_) | Target::Index => {
+                    new_side_blob(delta, head, &None, self.inner.workdir())?
+                }
+            };
+            let status = with_rename(
+                status,
+                rename_kind,
+                byte_similarity(&old_blob, &new_blob, old_size, new_size),
+            );
+            return Ok(non_utf8_file(status, warn_path));
+        }
         if old_size > req.max_file_bytes || new_size > req.max_file_bytes {
             let old_blob = match old_side_blob(delta) {
                 Ok(b) => b,
@@ -537,14 +556,21 @@ enum RenameKind {
 
 fn rename_kind_of(
     delta: &git2::DiffDelta<'_>,
-    old_path: Option<&RepoPath>,
-    new_path: Option<&RepoPath>,
+    old_path: Option<&Path>,
+    new_path: Option<&Path>,
 ) -> Option<RenameKind> {
     if delta.status() != git2::Delta::Renamed {
         return None;
     }
     let (old, new) = (old_path?, new_path?);
-    Some(classify_rename(&old.0, &new.0))
+    let old_name = old.file_name()?;
+    let new_name = new.file_name()?;
+    Some(match (old_name == new_name, old.parent() == new.parent()) {
+        (true, true) => RenameKind::Renamed, // same path; defensive, keeps content
+        (true, false) => RenameKind::Moved,
+        (false, true) => RenameKind::Renamed,
+        (false, false) => RenameKind::RenamedAndMoved,
+    })
 }
 
 /// Classify a rename pair by exact path comparison:
@@ -732,6 +758,28 @@ fn pair_worktree_renames(files: Vec<FileChange>) -> Vec<FileChange> {
         }
     }
     out
+}
+
+/// A non-UTF-8 path keeps its lossy display name in a warning, but no refs or
+/// content are analyzed through a name that cannot be opened reliably.
+fn non_utf8_file(status: FileStatus, warn_path: Option<RepoPath>) -> FileChange {
+    FileChange {
+        old: None,
+        new: None,
+        status,
+        language: None,
+        analysis: AnalysisState::Skipped {
+            reason: SkipReason::NonUtf8Path,
+        },
+        hunks: Vec::new(),
+        symbols: Vec::new(),
+        block_moves: Vec::new(),
+        warnings: vec![Warning {
+            code: WarningCode::NonUtf8,
+            path: warn_path,
+            message: "non-UTF-8 file name; content not analyzed".into(),
+        }],
+    }
 }
 
 /// A failed file keeps its detected status but carries

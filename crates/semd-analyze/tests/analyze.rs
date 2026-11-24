@@ -192,6 +192,19 @@ fn formatting_only_marks_reformatted() {
 }
 
 #[test]
+fn context_only_change_after_symbol_is_not_reformatted() {
+    let t = TestRepo::init();
+    t.write("lib.rs", "fn alpha() {\n    1\n}\n");
+    let base = t.commit("base");
+    t.write("lib.rs", "fn alpha() {\n    1\n}\n// note right after\n");
+    let head = t.commit("comment");
+
+    let cs = analyze_range(&t, &base, &head);
+    assert!(symbols(&cs).is_empty(), "{cs:?}");
+    assert_eq!(cs.summary.symbols.reformatted, 0);
+}
+
+#[test]
 fn no_change_produces_no_symbols() {
     let t = TestRepo::init();
     t.write("lib.rs", "fn f() {}\n");

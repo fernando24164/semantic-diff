@@ -148,8 +148,10 @@ semd compare https://github.com/owner/repo v1.0.0...main
 
 Dumps the extracted symbol tree for one revision. Intended for tests and troubleshooting; output
 format is **not** stable. `--path` filters the tree before any blob is read, so pointing it at one
-file does not pay for the rest of the repository. Files past `max_total_bytes` are listed with
-`"skipped": "total_budget"`. Shape (M3+):
+file does not pay for the rest of the repository. Only supported languages are read. Files past
+`max_total_bytes` are listed with `"skipped": "total_budget"`. Symbol tables are capped per file
+and in total; truncated files use `"skipped": "symbol_limit"` or `"total_symbol_budget"`.
+Non-UTF-8 names are listed lossily with `"skipped": "non_utf8_path"`. Shape (M3+):
 
 ```json
 { "rev": "HEAD", "files": [ { "path": "src/auth.rs", "language": "rust", "symbols": [ ... ] } ] }
@@ -291,12 +293,14 @@ Notes:
 
 - `status.kind` ∈ `added | deleted | modified | renamed | moved | renamed_and_moved`.
 - `status.similarity` is present for `renamed*`/`moved` only.
-- `analysis.state` ∈ `analyzed | skipped | failed`; `skipped` and `failed` carry `reason` or
-  `message`.
+- `analysis.state` ∈ `analyzed | skipped | failed`; `skipped` carries a `reason` from
+  `binary | unsupported_language | too_large | submodule | lfs_pointer | non_utf8_path`, while
+  `failed` carries a `message`.
 - `symbols[].old/new` are local symbol IDs within that file side (`null` for added/removed).
   IDs are stable for a given input but not meaningful across runs.
-- `body.similarity` is `0.0–1.0`. `reformatted: true` means the raw diff touched the symbol's
-  span (layout/comments) but no token-level semantic delta was found.
+- `body.similarity` is `0.0–1.0`. `reformatted: true` means a changed raw-diff line touched the
+  symbol's span (layout/comments) but no token-level semantic delta was found; context lines do
+  not count.
 - `confidence` is `1.0` for exact-body matches and the estimated Jaccard for fuzzy matches;
   never a fabricated "pretty" number.
 - `evidence` is an array; unit variants serialize as strings (`"exact_body"`), parameterized ones
