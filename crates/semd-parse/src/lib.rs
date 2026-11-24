@@ -35,8 +35,7 @@ pub fn extract_file(path: &RepoPath, text: &str) -> Result<Option<ParsedFile>, P
     }
 }
 
-/// Minimum body tokens before a MinHash sketch is computed. Mirrors
-/// `AnalysisConfig::min_sketch_tokens` (kept in sync by convention; parse
-/// cannot depend on config, and analyze degrades gracefully without a
-/// sketch).
+/// Minimum body tokens before a MinHash sketch is computed. The threshold
+/// is fixed here in parse (no config knob exists); analyze degrades
+/// gracefully when a symbol has no sketch.
 pub const MIN_SKETCH_TOKENS: u32 = 20;
