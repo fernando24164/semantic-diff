@@ -118,8 +118,8 @@ on real repositories.
       Merge-base for `...`. Errors name the offending revspec.
 - [x] Tree diff: added/modified/deleted, mode changes, submodules, path filters. Rename detection
       **off** until M2 (use plain path matching).
-- [x] Worktree mode: tracked modifications + untracked files (`--untracked`, default on),
-      deleted tracked files, index vs worktree distinction for `--staged`.
+- [x] Worktree mode: tracked modifications + untracked files (default on; opt out with
+      `--no-untracked`), deleted tracked files, index vs worktree distinction for `--staged`.
 - [x] Blob reading from the ODB for commit targets, from disk for worktree; cap at
       `max_file_bytes`, binary sniff (NUL in first 8 KiB), lossy UTF-8 with warning.
 - [x] Line diff via `similar` with context; build `Hunk`/`DiffLine` in `semd-core`.

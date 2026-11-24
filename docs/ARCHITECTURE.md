@@ -522,7 +522,7 @@ Rules:
 
 - Commit-to-commit diffs read blobs **only from the object database**; never the working tree.
 - Working-tree diffs read tracked files from disk and include untracked files (like
-  `git diff` + `git status`, controlled by `--untracked`).
+  `git diff` + `git status`, opt out with `--no-untracked`).
 - Missing/ambiguous revspec → exit 2 with the revspec in the message.
 - Rename detection: `git2::Diff::find_similar` with `renames(true)`,
   `rename_threshold(config.rename_threshold)`, `copies(false)`, `rewrites(false)`.
