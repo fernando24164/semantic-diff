@@ -24,7 +24,7 @@ pub use changeset::{
 };
 pub use config::AnalysisConfig;
 pub use delta::{
-    round3, BodyChange, Confidence, Evidence, LocationChange, NameChange, OrderChange,
+    dice, round3, BodyChange, Confidence, Evidence, LocationChange, NameChange, OrderChange,
     RefactorHint, SignatureChange, SymbolDelta, VisibilityChange,
 };
 pub use error::CoreError;
