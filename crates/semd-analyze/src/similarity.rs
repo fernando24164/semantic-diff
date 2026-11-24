@@ -31,13 +31,9 @@ pub fn token_ratio(a: u32, b: u32) -> Option<f32> {
     Some(a.min(b) as f32 / a.max(b) as f32)
 }
 
-/// Dice `2·kept / total`, defined as 1.0 on empty input.
-pub fn dice(kept_times_two: u64, total: u64) -> f32 {
-    if total == 0 {
-        return 1.0;
-    }
-    round3(kept_times_two as f32 / total as f32)
-}
+/// Dice similarity: [`semd_core::dice`], re-exported so callers keep one
+/// import path for all similarity helpers.
+pub use semd_core::dice;
 
 /// Line overlap within a symbol span: `2·(span_lines − changed) /
 /// (old_span_lines + new_span_lines)`.

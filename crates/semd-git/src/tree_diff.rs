@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use semd_core::{
-    round3, AnalysisState, BlobId, DiffLine, DiffLineKind, FileChange, FileRef, FileStatus, Hunk,
+    dice, AnalysisState, BlobId, DiffLine, DiffLineKind, FileChange, FileRef, FileStatus, Hunk,
     RepoPath, SkipReason, Warning, WarningCode,
 };
 
@@ -635,13 +635,6 @@ fn byte_similarity(
         return 1.0;
     }
     dice(2 * old_len.min(new_len), old_len + new_len)
-}
-
-fn dice(part: u64, total: u64) -> f32 {
-    if total == 0 {
-        return 1.0;
-    }
-    round3(part as f32 / total as f32)
 }
 
 /// Added/removed line totals across all hunks.

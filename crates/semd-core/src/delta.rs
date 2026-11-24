@@ -119,3 +119,14 @@ pub type Confidence = f32;
 pub fn round3(v: f32) -> f32 {
     (v * 1000.0).round() / 1000.0
 }
+
+/// Dice similarity `2·kept / total` from the doubled kept count, defined
+/// as 1.0 on empty input and rounded to 3 decimals (CLI §7). Shared by
+/// file-level (semd-git) and symbol-level (semd-analyze) matching so the
+/// rounding rule lives in exactly one place.
+pub fn dice(kept_times_two: u64, total: u64) -> f32 {
+    if total == 0 {
+        return 1.0;
+    }
+    round3(kept_times_two as f32 / total as f32)
+}
