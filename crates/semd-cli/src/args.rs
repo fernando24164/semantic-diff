@@ -83,11 +83,8 @@ pub struct DiffArgs {
     #[arg(long)]
     pub staged: bool,
 
-    /// Include untracked files (default on).
+    /// Restrict to tracked files (default includes untracked files).
     #[arg(long)]
-    pub untracked: bool,
-    /// Restrict to tracked files.
-    #[arg(long, conflicts_with = "untracked")]
     pub no_untracked: bool,
 
     /// Select the renderer. Default: `raw` (becomes `semantic` in M5).

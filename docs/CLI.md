@@ -37,7 +37,7 @@ known subcommand or flag, it is treated as `REVSPEC`.
 - `..` and `...` follow git semantics. `...` is the review-friendly form.
 - `--staged` cannot be combined with `--from/--to` or a range.
 - `-- -- <path>` filters to paths; directories and globs accepted (git pathspec rules).
-- `--untracked` (default on for whole-tree mode) includes untracked files; `--no-untracked`
+- Untracked files are included by default in whole-tree mode; `--no-untracked`
   restricts to tracked files.
 
 ---
