@@ -1,8 +1,8 @@
 //! File admission and parallel parsing (`ARCHITECTURE.md` §6.2).
 //!
 //! Admission order per file pair:
-//! 1. already skipped/failed by `semd-git` (binary, too large, submodule)
-//!    → kept as-is, no symbols;
+//! 1. already skipped/failed by `semd-git` (binary, too large, submodule,
+//!    non-UTF-8 path) → kept as-is, no symbols;
 //! 2. LFS pointer prefix → `Skipped(LfsPointer)`;
 //! 3. extension map → unknown becomes `Skipped(UnsupportedLanguage)`;
 //! 4. parse both sides (when present); oversize symbol tables truncate

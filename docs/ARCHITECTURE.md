@@ -229,7 +229,9 @@ semantic-diff/
         ├── 0001-git-backend.md
         ├── 0002-tree-sitter.md
         ├── 0003-symbol-identity.md
-        └── 0004-json-contract.md
+        ├── 0004-json-contract.md
+        ├── 0005-file-similarity.md
+        └── 0006-non-utf8-paths.md
 ```
 
 ---
@@ -287,7 +289,7 @@ pub struct FileRef {
     pub line_count: u32,
 }
 
-pub struct RepoPath(pub String);      // UTF-8 (lossy with warning in v1)
+pub struct RepoPath(pub String);      // UTF-8; non-UTF-8 names are lossy for display only
 
 pub struct Hunk {
     pub old_start: u32,               // 1-based
@@ -446,7 +448,7 @@ pub struct SymbolCounts { pub added: u32, pub removed: u32, pub renamed: u32,
                           pub body_changed: u32, pub reformatted: u32 }
 // A delta may increment several buckets (e.g. renamed + relocated).
 
-pub enum SkipReason { Binary, UnsupportedLanguage, TooLarge, Submodule, LfsPointer }
+pub enum SkipReason { Binary, UnsupportedLanguage, TooLarge, Submodule, LfsPointer, NonUtf8Path }
 
 pub enum WarningCode {
     BinaryFile, UnsupportedLanguage, TooLarge, NonUtf8, ParserFailed,
@@ -541,15 +543,18 @@ by our own blob hash equality; otherwise it is added/deleted.
 
 Order:
 
-1. Deleted file → use old path/content.
-2. Submodule (gitlink) → skip analysis, show in raw.
-3. Binary sniff: NUL byte in first 8 KiB of either side → `Skipped(Binary)`.
-4. LFS pointer (`version https://git-lfs...` prefix, < 1 KiB) → `Skipped(LfsPointer)`.
-5. Size cap (`max_file_bytes`, both sides) → `Skipped(TooLarge)`.
-6. Extension map, then shebang for extensionless files. Unknown → `Skipped(UnsupportedLanguage)`.
-7. Total budget exhausted (`max_total_bytes`) → remaining files `Skipped(TooLarge)`; emit warning.
+1. Non-UTF-8 path → `Skipped(NonUtf8Path)` with the lossy display name in a warning.
+2. Deleted file → use old path/content.
+3. Submodule (gitlink) → skip analysis, show in raw.
+4. Binary sniff: NUL byte in first 8 KiB of either side → `Skipped(Binary)`.
+5. LFS pointer (`version https://git-lfs...` prefix, < 1 KiB) → `Skipped(LfsPointer)`.
+6. Size cap (`max_file_bytes`, both sides) → `Skipped(TooLarge)`.
+7. Extension map, then shebang for extensionless files. Unknown → `Skipped(UnsupportedLanguage)`.
+8. Total budget exhausted (`max_total_bytes`) → remaining files `Skipped(TooLarge)`; emit warning.
 
-Files that are skipped still get hunks and rendering; they simply have no symbol data.
+Files that are skipped still get hunks and rendering; they simply have no symbol data. The
+exception is a non-UTF-8 path, which is identified by its warning but cannot be safely addressed
+for content reads.
 
 ### 6.3 Symbol extraction (`semd-parse`)
 
@@ -665,9 +670,10 @@ After matching, build `SymbolDelta` per pair:
 - `signature` if `signature_exact` differs.
 - `body` if `body_exact` differs; similarity from fingerprints; `added_lines`/`removed_lines`
   from the hunks intersecting the symbol span.
-- `reformatted = true` when the raw diff touches the symbol's span but no other semantic delta is
-  present (whitespace/layout/comment-only edit). Normalization ignores trivia, so such an edit
-  produces **no** body delta; the raw hunk still shows the changed comments/formatting.
+- `reformatted = true` when a changed raw-diff line touches the symbol's span but no other semantic
+  delta is present (whitespace/layout/comment-only edit). Context lines do not count as touches.
+  Normalization ignores trivia, so such an edit produces **no** body delta; the raw hunk still
+  shows the changed comments/formatting.
 - `visibility`, `order` as applicable.
 - `confidence` = 1.0 for exact evidence, else the estimated similarity; `evidence` accumulates
   `ExactName`, `ExactBody`, `ExactShape`, `Fuzzy { .. }`, etc.
@@ -856,7 +862,9 @@ render options (no command execution, no paths outside the repo).
   and rendered as a warning; exit code stays 0.
 - Fatal: not a git repo, bad revspec, bad config, no PR access, invalid CLI combination.
 - `RUST_LOG`/`-v` controls `tracing` diagnostics on stderr; renderer output stays on stdout.
-- All output is plain UTF-8. Non-UTF-8 paths/content are lossy-decoded with a warning.
+- All output is plain UTF-8. Non-UTF-8 source is lossy-decoded with a warning. Non-UTF-8 paths are
+  shown lossily for identification but skipped with `NonUtf8Path`; they are never opened through
+  the mangled name.
 
 ### Exit codes
 
@@ -896,8 +904,10 @@ Hard limits (untrusted input):
 
 - 2 MiB per file, 64 MiB total parsed text, 5,000 symbols per file, 200,000 total,
   nesting depth 12, 100,000 diff lines per file.
-- `semd symbols` applies `--path` before reading and shares the 2 MiB/64 MiB caps; files past
-  the total budget are reported with `"skipped": "total_budget"` and never loaded.
+- `semd symbols` applies `--path` and language detection before reading and shares the
+  2 MiB/64 MiB caps; files past the total budget are reported with `"skipped": "total_budget"`
+  and never loaded. It also applies the 5,000 per-file and 200,000 total symbol caps, and streams
+  one file's JSON at a time instead of building the whole document in memory.
 - Exceeding a limit yields a warning and a skip, never a panic or unbounded allocation.
 
 ---
@@ -1022,7 +1032,8 @@ license check, and an entry here.
   Mitigation: ambiguity guard, confidence labels, `--min-confidence`, raw fallback.
 - Rust macros are opaque; code generated by macros is not analyzed.
 - No type resolution: a moved generic helper may be matched to a similar one in another crate.
-- Non-UTF-8 paths and source are lossy-decoded.
+- Non-UTF-8 source is lossy-decoded with a warning. Non-UTF-8 paths are displayed lossily but
+  skipped with an explicit reason.
 - SHA-256 repos unsupported in v1.
 - Working-tree rename detection inherits libgit2's limitations.
 - Very large binary-ish lockfiles are skipped by size/binary rules.

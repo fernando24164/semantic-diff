@@ -17,6 +17,7 @@ semd-parse = { path = "../semd-parse" }
 semd-render = { path = "../semd-render" }
 clap.workspace = true
 anstream.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 terminal_size.workspace = true
 tracing.workspace = true

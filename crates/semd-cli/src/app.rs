@@ -255,6 +255,68 @@ fn read_worktree_lossy(
         .map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
+#[derive(serde::Serialize)]
+struct SymbolFile<'a> {
+    path: &'a str,
+    language: &'static str,
+    symbols: Vec<semd_core::Symbol>,
+    skipped: Option<String>,
+}
+
+fn tree_skip_reason(skip: semd_git::TreeSkip) -> &'static str {
+    match skip {
+        semd_git::TreeSkip::Binary => "binary",
+        semd_git::TreeSkip::TooLarge => "too_large",
+        semd_git::TreeSkip::Submodule => "submodule",
+        semd_git::TreeSkip::NonUtf8Path => "non_utf8_path",
+        semd_git::TreeSkip::TotalBudget => "total_budget",
+    }
+}
+
+fn extract_symbol_file<'a>(
+    entry: &'a semd_git::TreeEntry,
+    language: semd_parse::Language,
+    remaining: &mut usize,
+    config: &semd_core::AnalysisConfig,
+) -> SymbolFile<'a> {
+    let skipped = match entry.skip {
+        Some(skip) => Some(tree_skip_reason(skip).to_owned()),
+        None if *remaining == 0 => Some("total_symbol_budget".to_owned()),
+        None if entry.bytes.is_none() => Some("unreadable".to_owned()),
+        None => None,
+    };
+    if let Some(skipped) = skipped {
+        return SymbolFile {
+            path: &entry.path.0,
+            language: language.id().as_str(),
+            symbols: Vec::new(),
+            skipped: Some(skipped),
+        };
+    }
+    let text = String::from_utf8_lossy(entry.bytes.as_deref().unwrap_or_default());
+    let (mut symbols, mut skipped) = match semd_parse::extract_file(&entry.path, &text) {
+        Ok(Some(parsed)) => (parsed.symbols, None),
+        Ok(None) => (Vec::new(), None),
+        Err(e) => (Vec::new(), Some(format!("parse error: {e}"))),
+    };
+    let keep = (*remaining).min(config.max_symbols_per_file);
+    if symbols.len() > keep {
+        symbols.truncate(keep);
+        skipped = Some(if keep == *remaining {
+            "total_symbol_budget".to_owned()
+        } else {
+            "symbol_limit".to_owned()
+        });
+    }
+    *remaining -= symbols.len();
+    SymbolFile {
+        path: &entry.path.0,
+        language: language.id().as_str(),
+        symbols,
+        skipped,
+    }
+}
+
 /// Debug command: dump the extracted symbol tree for one commit revision.
 /// Output format is explicitly unstable (ADR-0004); parse `--json` only in
 /// tests, never in integrations.
@@ -293,78 +355,72 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
         config.max_file_bytes,
         config.max_total_bytes,
         args.path.as_deref(),
+        |path| semd_parse::detect_language(path).is_some(),
     ) {
         Ok(e) => e,
         Err(e) => return fail(&e.to_string()),
     };
 
-    let mut files = Vec::new();
-    for entry in &entries {
-        if semd_parse::detect_language(&entry.path).is_none() {
-            continue;
-        }
-        let text = entry
-            .bytes
-            .as_ref()
-            .map(|b| String::from_utf8_lossy(b).into_owned());
-        let (symbols, skipped) = match (&text, entry.skip) {
-            (Some(t), None) => match semd_parse::extract_file(&entry.path, t) {
-                Ok(Some(parsed)) => (parsed.symbols, None),
-                Ok(None) => (Vec::new(), None),
-                Err(e) => (Vec::new(), Some(format!("parse error: {e}"))),
-            },
-            _ => (
-                Vec::new(),
-                Some(match entry.skip {
-                    Some(semd_git::TreeSkip::Binary) => "binary".to_owned(),
-                    Some(semd_git::TreeSkip::TooLarge) => "too_large".to_owned(),
-                    Some(semd_git::TreeSkip::Submodule) => "submodule".to_owned(),
-                    Some(semd_git::TreeSkip::TotalBudget) => "total_budget".to_owned(),
-                    None => "unreadable".to_owned(),
-                }),
-            ),
-        };
-        files.push(serde_json::json!({
-            "path": entry.path.0,
-            "language": "rust",
-            "symbols": symbols,
-            "skipped": skipped,
-        }));
-    }
-
     // Lock stdout once and turn a closed pipe (`| head`) into a clean exit
-    // instead of `println!` panicking.
+    // instead of `println!` panicking. JSON is written one borrowed file at a
+    // time, so neither a Value tree nor the whole output is held in memory.
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    let written = if args.json {
-        let doc = serde_json::json!({"rev": rev_text, "files": files});
-        match serde_json::to_string_pretty(&doc) {
-            Ok(text) => writeln!(out, "{text}"),
-            Err(e) => return fail(&format!("cannot serialize symbols: {e}")),
+    let mut remaining = config.max_total_symbols;
+    let mut first = true;
+    let mut pretty = Vec::new();
+    let written = (|| -> std::io::Result<()> {
+        if args.json {
+            write!(out, "{{\n  \"rev\": ")?;
+            serde_json::to_writer(&mut out, &rev_text).map_err(std::io::Error::other)?;
+            write!(out, ",\n  \"files\": [")?;
         }
-    } else {
-        (|| -> std::io::Result<()> {
-            for file in &files {
-                let path = file["path"].as_str().unwrap_or("?");
-                let symbols = file["symbols"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-                writeln!(out, "{path} (rust, {} symbols)", symbols.len())?;
-                for s in symbols {
-                    let kind = s["kind"].as_str().unwrap_or("?");
-                    let name = s["qualified_name"].as_str().unwrap_or("?");
-                    let span = s["span"].as_object();
-                    let (start, end) = match span {
-                        Some(o) => (
-                            o.get("start").and_then(|v| v.as_u64()).unwrap_or(0),
-                            o.get("end").and_then(|v| v.as_u64()).unwrap_or(0),
-                        ),
-                        None => (0, 0),
-                    };
-                    writeln!(out, "  {kind} {name} [{start}-{end}]")?;
+        for entry in entries {
+            let Some(language) = semd_parse::detect_language(&entry.path) else {
+                continue;
+            };
+            let file = extract_symbol_file(&entry, language, &mut remaining, &config);
+            if args.json {
+                pretty.clear();
+                serde_json::to_writer_pretty(&mut pretty, &file).map_err(std::io::Error::other)?;
+                write!(out, "{}", if first { "\n    " } else { ",\n    " })?;
+                for (i, line) in pretty.split(|&byte| byte == b'\n').enumerate() {
+                    if i > 0 {
+                        write!(out, "\n    ")?;
+                    }
+                    out.write_all(line)?;
+                }
+            } else {
+                writeln!(
+                    out,
+                    "{} ({}, {} symbols)",
+                    file.path,
+                    file.language,
+                    file.symbols.len()
+                )?;
+                for symbol in &file.symbols {
+                    let kind =
+                        serde_json::to_string(&symbol.kind).map_err(std::io::Error::other)?;
+                    writeln!(
+                        out,
+                        "  {} {} [{}-{}]",
+                        kind.trim_matches('"'),
+                        symbol.qualified_name,
+                        symbol.span.start,
+                        symbol.span.end
+                    )?;
+                }
+                if let Some(reason) = &file.skipped {
+                    writeln!(out, "  skipped: {reason}")?;
                 }
             }
-            Ok(())
-        })()
-    };
+            first = false;
+        }
+        if args.json {
+            write!(out, "\n  ]\n}}\n")?;
+        }
+        Ok(())
+    })();
     match written {
         Ok(()) => exit::SUCCESS,
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => exit::SUCCESS,
@@ -375,4 +431,66 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
 fn fail(message: &str) -> i32 {
     eprintln!("semd: error: {message}");
     exit::ERROR
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(path: &str, source: &str) -> semd_git::TreeEntry {
+        semd_git::TreeEntry {
+            path: semd_core::RepoPath::new(path),
+            blob: semd_core::BlobId([0; 20]),
+            bytes: Some(source.as_bytes().to_vec()),
+            skip: None,
+        }
+    }
+
+    #[test]
+    fn symbols_output_applies_per_file_limit() {
+        let config = semd_core::AnalysisConfig {
+            max_symbols_per_file: 2,
+            ..semd_core::AnalysisConfig::default()
+        };
+        let entry = entry("lib.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
+        let mut remaining = 10;
+        let file = extract_symbol_file(&entry, semd_parse::Language::Rust, &mut remaining, &config);
+        assert_eq!(file.symbols.len(), 2);
+        assert_eq!(remaining, 8);
+        assert_eq!(file.skipped.as_deref(), Some("symbol_limit"));
+    }
+
+    #[test]
+    fn symbols_output_applies_total_limit_and_stops_parsing() {
+        let config = semd_core::AnalysisConfig::default();
+        let entry = entry("lib.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
+        let mut remaining = 2;
+        let file = extract_symbol_file(&entry, semd_parse::Language::Rust, &mut remaining, &config);
+        assert_eq!(file.symbols.len(), 2);
+        assert_eq!(remaining, 0);
+        assert_eq!(file.skipped.as_deref(), Some("total_symbol_budget"));
+
+        let file = extract_symbol_file(&entry, semd_parse::Language::Rust, &mut remaining, &config);
+        assert!(file.symbols.is_empty());
+        assert_eq!(remaining, 0);
+        assert_eq!(file.skipped.as_deref(), Some("total_symbol_budget"));
+    }
+
+    #[test]
+    fn symbols_output_shares_total_limit_across_files() {
+        let config = semd_core::AnalysisConfig::default();
+        let mut remaining = 3;
+        let first = entry("a.rs", "fn a1() {}\nfn a2() {}\n");
+        let first =
+            extract_symbol_file(&first, semd_parse::Language::Rust, &mut remaining, &config);
+        assert_eq!(first.symbols.len(), 2);
+        assert_eq!(remaining, 1);
+
+        let second = entry("b.rs", "fn b1() {}\nfn b2() {}\n");
+        let second =
+            extract_symbol_file(&second, semd_parse::Language::Rust, &mut remaining, &config);
+        assert_eq!(second.symbols.len(), 1);
+        assert_eq!(remaining, 0);
+        assert_eq!(second.skipped.as_deref(), Some("total_symbol_budget"));
+    }
 }
