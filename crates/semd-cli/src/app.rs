@@ -130,7 +130,6 @@ fn run_diff(args: DiffArgs) -> i32 {
         },
         color_enabled,
         width,
-        context: args.context as usize,
     };
 
     let stream_choice = if color_enabled {
@@ -141,7 +140,6 @@ fn run_diff(args: DiffArgs) -> i32 {
     let mut out = anstream::AutoStream::new(std::io::stdout(), stream_choice).lock();
     match semd_render::render(&changeset, &opts, &mut out) {
         Ok(()) => {}
-        Err(RenderError::SideBySideNotImplemented) => return fail("not implemented until M5"),
         Err(RenderError::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {
             return exit::SUCCESS
         }

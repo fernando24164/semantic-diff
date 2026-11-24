@@ -169,8 +169,6 @@ semantic-diff/
 │   │       ├── semantic.rs         # grouped file/symbol view
 │   │       ├── raw.rs              # unified diff
 │   │       ├── stat.rs             # --stat
-│   │       ├── side_by_side.rs     # two-column body/hunk view
-│   │       ├── word_diff.rs        # token/word highlighting in changed lines
 │   │       └── json.rs             # serde_json serialization of ChangeSet
 │   ├── semd-github/
 │   │   ├── Cargo.toml
