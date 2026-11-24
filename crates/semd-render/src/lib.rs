@@ -14,9 +14,6 @@ pub mod semantic;
 pub mod stat;
 pub mod theme;
 
-mod side_by_side;
-mod word_diff;
-
 use semd_core::ChangeSet;
 
 pub use theme::{ColorChoice, Theme};
@@ -40,15 +37,11 @@ pub struct RenderOptions {
     pub color_enabled: bool,
     /// Clamped to 60–200 (see [`layout::clamp_width`]).
     pub width: usize,
-    /// Context lines shown around raw hunk changes.
-    pub context: usize,
 }
 
 /// Render errors: only I/O/serialization can fail.
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {
-    #[error("side-by-side view is not implemented until M5")]
-    SideBySideNotImplemented,
     #[error("i/o error while rendering: {0}")]
     Io(#[from] std::io::Error),
     #[error("json serialization failed: {0}")]

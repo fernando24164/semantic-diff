@@ -167,7 +167,6 @@ fn render(mode: RenderMode, theme: Theme, color: bool) -> String {
         theme,
         color_enabled: color,
         width: 80,
-        context: 3,
     };
     let mut buf = Vec::new();
     semd_render::render(&cs, &opts, &mut buf).unwrap();
@@ -209,14 +208,12 @@ fn json_has_no_ansi_regardless_of_theme() {
         theme: Theme::Mono,
         color_enabled: false,
         width: 80,
-        context: 3,
     };
     let fancy = RenderOptions {
         mode: RenderMode::Json,
         theme: Theme::Default,
         color_enabled: true,
         width: 200,
-        context: 3,
     };
     let mut a = Vec::new();
     let mut b = Vec::new();
@@ -265,7 +262,6 @@ fn semantic_keeps_changed_lines_outside_symbol_spans() {
         theme: Theme::Mono,
         color_enabled: false,
         width: 80,
-        context: 3,
     };
     let mut buf = Vec::new();
     semd_render::render(&cs, &opts, &mut buf).unwrap();
@@ -283,7 +279,6 @@ fn semantic_suppresses_hunks_whose_changes_are_inside_symbols() {
         theme: Theme::Mono,
         color_enabled: false,
         width: 80,
-        context: 3,
     };
     let mut buf = Vec::new();
     semd_render::render(&cs, &opts, &mut buf).unwrap();
