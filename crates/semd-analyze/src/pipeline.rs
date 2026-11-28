@@ -8,7 +8,7 @@
 //! ```
 
 use rayon::prelude::*;
-use semd_core::{ChangeSet, FileStatus, Revision, Summary};
+use semd_core::{ChangeSet, FileStatus, Revision, Summary, Warning, WarningCode};
 
 use crate::{
     blocks::detect_block_moves,
@@ -42,7 +42,8 @@ pub fn analyze(diff: RawDiff, config: &semd_core::AnalysisConfig) -> ChangeSet {
         .map(|input| prepare(input.change, input.old_text, input.new_text, config))
         .collect();
 
-    enforce_total_symbol_budget(&mut works, config);
+    let mut warnings = Vec::new();
+    enforce_total_symbol_budget(&mut works, config, &mut warnings);
 
     match_files(&mut works, config);
     detect_block_moves(&mut works, config);
@@ -58,14 +59,18 @@ pub fn analyze(diff: RawDiff, config: &semd_core::AnalysisConfig) -> ChangeSet {
         head: diff.head,
         files,
         summary,
-        warnings: Vec::new(),
+        warnings,
     }
 }
 
 /// Enforce the global symbol budget (ARCH §11): files are visited in
 /// deterministic path order and truncated to the remaining budget; the
 /// file that overflows keeps its raw hunks but loses parsed symbols.
-fn enforce_total_symbol_budget(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
+fn enforce_total_symbol_budget(
+    works: &mut [FileWork],
+    config: &semd_core::AnalysisConfig,
+    warnings: &mut Vec<Warning>,
+) {
     let mut order: Vec<usize> = (0..works.len()).collect();
     order.sort_by_key(|&i| {
         works[i]
@@ -99,16 +104,31 @@ fn enforce_total_symbol_budget(works: &mut [FileWork], config: &semd_core::Analy
             new.symbols.truncate(keep_new);
         }
         used = config.max_total_symbols;
-        works[i].change.warnings.push(semd_core::Warning {
-            code: semd_core::WarningCode::TooLarge,
-            path: works[i]
-                .new_path
-                .clone()
-                .or_else(|| works[i].old_path.clone()),
-            message: format!(
-                "total symbol budget ({} symbols) exceeded; symbol table truncated",
-                config.max_total_symbols
-            ),
+        let path = works[i]
+            .new_path
+            .clone()
+            .or_else(|| works[i].old_path.clone());
+        if warnings.is_empty() {
+            let message = match &path {
+                Some(path) => format!(
+                    "total symbol budget ({} symbols) exceeded at {}; symbol tables truncated",
+                    config.max_total_symbols, path
+                ),
+                None => format!(
+                    "total symbol budget ({} symbols) exceeded; symbol tables truncated",
+                    config.max_total_symbols
+                ),
+            };
+            warnings.push(Warning {
+                code: WarningCode::TooLarge,
+                path: path.clone(),
+                message,
+            });
+        }
+        works[i].change.warnings.push(Warning {
+            code: WarningCode::TooLarge,
+            path,
+            message: "symbol table truncated (total budget)".into(),
         });
     }
 }
