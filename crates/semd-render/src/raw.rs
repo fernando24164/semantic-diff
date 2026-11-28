@@ -5,9 +5,14 @@
 
 use semd_core::{AnalysisState, ChangeSet, FileChange, SkipReason};
 
-use crate::{layout::truncate_to_width, theme::Styler, RenderError, RenderOptions};
+use crate::{
+    layout::{sanitize_text, truncate_to_width},
+    side,
+    theme::Styler,
+    RenderError, RenderOptions,
+};
 
-/// Render `cs` as a unified diff.
+/// Render `cs` as a unified diff (or two columns with `--side-by-side`).
 pub fn render_raw(
     cs: &ChangeSet,
     opts: &RenderOptions,
@@ -15,24 +20,28 @@ pub fn render_raw(
 ) -> Result<(), RenderError> {
     let styler = Styler::new(opts.theme, opts.color_enabled);
     for file in &cs.files {
-        for line in raw_file_lines(file, &styler, opts.width) {
+        for line in raw_file_lines(file, &styler, opts) {
             writeln!(out, "{line}")?;
         }
     }
     Ok(())
 }
 
-fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<String> {
+fn raw_file_lines(file: &FileChange, styler: &Styler, opts: &RenderOptions) -> Vec<String> {
+    let width = opts.width;
     let (a_side, b_side) = sides(file);
-    let mut out = vec![styler.header(&format!("diff --git {a_side} {b_side}"))];
+    let mut out = vec![truncate_to_width(
+        &styler.header(&format!("diff --git {a_side} {b_side}")),
+        width,
+    )];
     // Rename/move headers, git-style.
     if let Some((old, new, sim)) = rename_of(file) {
-        out.push(format!(
-            "similarity index {}%",
-            (sim * 100.0).round() as u32
+        out.push(truncate_to_width(
+            &format!("similarity index {}%", (sim * 100.0).round() as u32),
+            width,
         ));
-        out.push(format!("rename from {old}"));
-        out.push(format!("rename to {new}"));
+        out.push(truncate_to_width(&format!("rename from {old}"), width));
+        out.push(truncate_to_width(&format!("rename to {new}"), width));
     }
 
     // Binary files: git-style notice, no hunks.
@@ -42,7 +51,10 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<Strin
             reason: SkipReason::Binary
         }
     ) {
-        out.push(format!("Binary files {a_side} and {b_side} differ"));
+        out.push(truncate_to_width(
+            &format!("Binary files {a_side} and {b_side} differ"),
+            width,
+        ));
         return out;
     }
     // Submodules: entry without content.
@@ -52,12 +64,18 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<Strin
             reason: SkipReason::Submodule
         }
     ) {
-        out.push(format!("Submodule {b_side} differs (content not shown)"));
+        out.push(truncate_to_width(
+            &format!("Submodule {b_side} differs (content not shown)"),
+            width,
+        ));
         return out;
     }
     // Failed reads: header plus the reason, never silent.
     if let AnalysisState::Failed { message } = &file.analysis {
-        out.push(format!("semd: cannot show content: {message}"));
+        out.push(truncate_to_width(
+            &format!("semd: cannot show content: {message}"),
+            width,
+        ));
         return out;
     }
     // Too-large files: header plus the recorded reason.
@@ -67,14 +85,21 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<Strin
             reason: SkipReason::TooLarge
         }
     ) {
-        out.push("semd: file skipped (too large); see --json warnings".to_owned());
+        out.push(truncate_to_width(
+            "semd: file skipped (too large); see --json warnings",
+            width,
+        ));
         return out;
     }
 
-    out.push(format!("--- {a_side}"));
-    out.push(format!("+++ {b_side}"));
+    out.push(truncate_to_width(&format!("--- {a_side}"), width));
+    out.push(truncate_to_width(&format!("+++ {b_side}"), width));
     for hunk in &file.hunks {
-        out.extend(format_hunk(hunk, styler, width));
+        if opts.side_by_side {
+            out.extend(side::render_hunk(hunk, styler, width));
+        } else {
+            out.extend(format_hunk(hunk, styler, width));
+        }
     }
     out
 }
@@ -82,12 +107,15 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, width: usize) -> Vec<Strin
 /// Unified hunk lines (`@@` header plus ` `/`+`/`-` rows), shared with the
 /// semantic renderer's loose-hunk section.
 pub(crate) fn format_hunk(hunk: &semd_core::Hunk, styler: &Styler, width: usize) -> Vec<String> {
-    let mut out = vec![styler.hunk(&format!(
-        "@@ -{},{} +{},{} @@",
-        hunk.old_start, hunk.old_lines, hunk.new_start, hunk.new_lines
-    ))];
+    let mut out = vec![truncate_to_width(
+        &styler.hunk(&format!(
+            "@@ -{},{} +{},{} @@",
+            hunk.old_start, hunk.old_lines, hunk.new_start, hunk.new_lines
+        )),
+        width,
+    )];
     for line in &hunk.lines {
-        let text = truncate_to_width(&line.text, width);
+        let text = truncate_to_width(&sanitize_text(&line.text), width.saturating_sub(1));
         match line.kind {
             semd_core::DiffLineKind::Context => out.push(format!(" {text}")),
             semd_core::DiffLineKind::Added => out.push(styler.add(&format!("+{text}"))),

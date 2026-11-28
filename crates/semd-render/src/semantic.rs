@@ -1,13 +1,14 @@
-//! Semantic renderer: header, grouped files, symbol rows, loose hunks.
+//! Semantic renderer: header, legend, grouped files, symbol rows, loose
+//! hunks (`ARCHITECTURE.md` §7.1).
 //!
-//! M4 minimal view. Glyphs in color themes, ASCII tags with `--theme mono`
-//! (the mono tags are part of the M5 contract: `[+] [-] [~] [>] [r] [s]
-//! [=] [o]`). No legend yet (M5).
+//! Glyphs are used in color themes; `--theme mono` (or color disabled)
+//! switches to ASCII tags: `[+] [-] [r] [>] [s] [~] [=] [o] [x]`.
 
-use semd_core::{ChangeSet, FileChange, SymbolDelta};
+use semd_core::{ChangeSet, DiffLineKind, FileChange, LineSpan, SymbolDelta};
 
 use crate::{
-    layout::truncate_to_width, raw::format_hunk, theme::Styler, RenderError, RenderOptions,
+    layout::truncate_to_width, raw::format_hunk, side, theme::Styler, RenderError, RenderOptions,
+    SortOrder,
 };
 
 /// Render the `--mode semantic` view.
@@ -17,19 +18,37 @@ pub fn render_semantic(
     out: &mut dyn std::io::Write,
 ) -> Result<(), RenderError> {
     let styler = Styler::new(opts.theme, opts.color_enabled);
-    let mono = !opts.color_enabled || opts.theme == crate::Theme::Mono;
-    for line in header_lines(cs, &styler) {
+    for line in header_lines(cs, opts, &styler) {
         writeln!(out, "{line}")?;
     }
-    for file in &cs.files {
-        for line in file_lines(file, &styler, mono, opts.width) {
+    for file in ordered_files(cs, opts.sort) {
+        writeln!(out)?;
+        for line in file_lines(file, opts, &styler) {
             writeln!(out, "{line}")?;
         }
     }
     Ok(())
 }
 
-fn header_lines(cs: &ChangeSet, styler: &Styler) -> Vec<String> {
+/// `--sort status` keeps the analysis order (structural changes first);
+/// `--sort path` reorders by head path.
+fn ordered_files(cs: &ChangeSet, sort: SortOrder) -> Vec<&FileChange> {
+    let mut files: Vec<&FileChange> = cs.files.iter().collect();
+    if sort == SortOrder::Path {
+        files.sort_by(|a, b| file_path(a).cmp(file_path(b)));
+    }
+    files
+}
+
+fn file_path(file: &FileChange) -> &str {
+    file.new
+        .as_ref()
+        .or(file.old.as_ref())
+        .map(|r| r.path.0.as_str())
+        .unwrap_or("")
+}
+
+fn header_lines(cs: &ChangeSet, opts: &RenderOptions, styler: &Styler) -> Vec<String> {
     let mut out = Vec::new();
     // Human header shows short SHAs; JSON keeps the full ids.
     let mut title = format!(
@@ -42,41 +61,77 @@ fn header_lines(cs: &ChangeSet, styler: &Styler) -> Vec<String> {
             title.push_str(&format!("   (merge-base {})", &commit.to_string()[..7]));
         }
     }
-    out.push(styler.header(&title));
+    out.push(truncate_to_width(&styler.header(&title), opts.width));
     let s = &cs.summary;
-    out.push(format!(
-        "  {} changed   +{} -{}",
-        files_word(s.files_changed),
-        s.lines_added,
-        s.lines_removed
+    out.push(truncate_to_width(
+        &format!(
+            "  {} changed   +{} -{}",
+            files_word(s.files_changed),
+            s.lines_added,
+            s.lines_removed
+        ),
+        opts.width,
     ));
-    out.push(format!(
-        "  files:   {}",
-        counts(&[
-            (s.files.moved, "moved", "moved"),
-            (s.files.renamed, "renamed", "renamed"),
-            (s.files.added, "added", "added"),
-            (s.files.deleted, "deleted", "deleted"),
-            (s.files.modified, "modified", "modified"),
-        ])
+    out.push(truncate_to_width(
+        &format!(
+            "  files:   {}",
+            counts(&[
+                (s.files.moved, "moved", "moved"),
+                (s.files.renamed, "renamed", "renamed"),
+                (s.files.added, "added", "added"),
+                (s.files.deleted, "deleted", "deleted"),
+                (s.files.modified, "modified", "modified"),
+            ])
+        ),
+        opts.width,
     ));
-    out.push(format!(
-        "  symbols: {}",
-        counts(&[
-            (s.symbols.relocated, "relocated", "relocated"),
-            (s.symbols.renamed, "renamed", "renamed"),
-            (
-                s.symbols.signature_changed,
-                "signature change",
-                "signature changes"
-            ),
-            (s.symbols.body_changed, "body edit", "body edits"),
-            (s.symbols.reformatted, "reformatted", "reformatted"),
-            (s.symbols.added, "added", "added"),
-            (s.symbols.removed, "removed", "removed"),
-        ])
+    out.push(truncate_to_width(
+        &format!(
+            "  symbols: {}",
+            counts(&[
+                (s.symbols.relocated, "relocated", "relocated"),
+                (s.symbols.renamed, "renamed", "renamed"),
+                (
+                    s.symbols.signature_changed,
+                    "signature change",
+                    "signature changes"
+                ),
+                (s.symbols.body_changed, "body edit", "body edits"),
+                (s.symbols.reformatted, "reformatted", "reformatted"),
+                (s.symbols.added, "added", "added"),
+                (s.symbols.removed, "removed", "removed"),
+            ])
+        ),
+        opts.width,
     ));
+    if opts.legend {
+        out.extend(
+            legend_lines(styler.mono())
+                .into_iter()
+                .map(|line| truncate_to_width(&line, opts.width)),
+        );
+    }
+    for warning in &cs.warnings {
+        out.push(format!(
+            "  ! {}",
+            truncate_to_width(&warning.message, opts.width.saturating_sub(4))
+        ));
+    }
     out
+}
+
+fn legend_lines(mono: bool) -> Vec<String> {
+    if mono {
+        vec![
+            "  [+] added      [-] removed     [r] renamed      [>] moved".into(),
+            "  [~] body       [s] signature   [=] reformatted  [x] extracted    [i] inlined".into(),
+        ]
+    } else {
+        vec![
+            "  +  added      −  removed     ✎  renamed      ⇄  moved".into(),
+            "  ~  body       λ  signature   ≈  reformatted  ⤴  extracted    ⤵  inlined".into(),
+        ]
+    }
 }
 
 fn files_word(n: u32) -> String {
@@ -106,36 +161,73 @@ fn counts(parts: &[(u32, &str, &str)]) -> String {
     }
 }
 
-fn file_lines(file: &FileChange, styler: &Styler, mono: bool, width: usize) -> Vec<String> {
+fn file_lines(file: &FileChange, opts: &RenderOptions, styler: &Styler) -> Vec<String> {
     let mut out = Vec::new();
-    out.push(file_header(file, styler, mono));
+    out.push(file_header(file, styler, opts.width));
     match &file.analysis {
         semd_core::AnalysisState::Skipped { reason } => {
             out.push(format!("  (analysis skipped: {})", skip_reason(reason)));
         }
         semd_core::AnalysisState::Failed { message } => {
-            out.push(format!("  (analysis failed: {message})"));
+            out.push(truncate_to_width(
+                &format!("  (analysis failed: {message})"),
+                opts.width,
+            ));
         }
         semd_core::AnalysisState::Analyzed => {}
     }
     for w in &file.warnings {
-        out.push(format!("  ! {}", truncate_to_width(&w.message, width)));
+        out.push(format!(
+            "  ! {}",
+            truncate_to_width(&w.message, opts.width.saturating_sub(4))
+        ));
     }
-    for delta in &file.symbols {
-        out.push(symbol_row(delta, styler, mono, width));
+
+    const COLLAPSE_AFTER: usize = 30;
+    let limit = if opts.expanded {
+        file.symbols.len()
+    } else {
+        file.symbols.len().min(COLLAPSE_AFTER)
+    };
+    for delta in file.symbols.iter().take(limit) {
+        out.push(symbol_row(delta, styler, opts.width));
+        if opts.side_by_side {
+            out.extend(symbol_detail(
+                file,
+                delta,
+                styler,
+                opts.width.saturating_sub(4),
+            ));
+        }
     }
-    let loose = loose_hunks(file);
-    for hunk in loose {
-        out.extend(
-            format_hunk(hunk, styler, width)
-                .into_iter()
-                .map(|l| format!("  {l}")),
-        );
+    if limit < file.symbols.len() {
+        out.push(format!(
+            "  … +{} more (--expanded)",
+            file.symbols.len() - limit
+        ));
+    }
+
+    for hunk in loose_hunks(file) {
+        let inner = opts.width.saturating_sub(2);
+        if opts.side_by_side {
+            out.extend(
+                side::render_hunk(hunk, styler, inner)
+                    .into_iter()
+                    .map(|l| format!("  {l}")),
+            );
+        } else {
+            out.extend(
+                format_hunk(hunk, styler, inner)
+                    .into_iter()
+                    .map(|l| format!("  {l}")),
+            );
+        }
     }
     out
 }
 
-fn file_header(file: &FileChange, styler: &Styler, mono: bool) -> String {
+fn file_header(file: &FileChange, styler: &Styler, width: usize) -> String {
+    let mono = styler.mono();
     let arrow = if mono { "->" } else { "→" };
     let label = match (&file.old, &file.new) {
         (Some(old), Some(new)) if old.path != new.path => {
@@ -163,7 +255,7 @@ fn file_header(file: &FileChange, styler: &Styler, mono: bool) -> String {
             format!("renamed+moved · {}% similar", pct(similarity))
         }
     };
-    let line = format!("  {label}   {status}");
+    let line = truncate_to_width(&format!("  {label}   {status}"), width);
     match file.status {
         semd_core::FileStatus::Added => styler.add(&line),
         semd_core::FileStatus::Deleted => styler.del(&line),
@@ -198,8 +290,46 @@ fn skip_reason(reason: &semd_core::SkipReason) -> &'static str {
     }
 }
 
+/// Changed raw-diff lines that touch the symbol's spans, laid out in two
+/// columns (`--side-by-side`). Renames with unchanged bodies render nothing.
+fn symbol_detail(
+    file: &FileChange,
+    delta: &SymbolDelta,
+    styler: &Styler,
+    width: usize,
+) -> Vec<String> {
+    let Some(location) = &delta.location else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    for hunk in &file.hunks {
+        for line in &hunk.lines {
+            let inside = match line.kind {
+                DiffLineKind::Context => false,
+                DiffLineKind::Removed => in_span(line.old_lineno, location.from_span),
+                DiffLineKind::Added => in_span(line.new_lineno, location.to_span),
+            };
+            if inside {
+                lines.push(line.clone());
+            }
+        }
+    }
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    side::render_changed(&lines, styler, width)
+        .into_iter()
+        .map(|line| format!("    {line}"))
+        .collect()
+}
+
+fn in_span(lineno: Option<u32>, span: LineSpan) -> bool {
+    lineno.is_some_and(|line| line >= span.start && line <= span.end)
+}
+
 /// One row per composable delta.
-fn symbol_row(d: &SymbolDelta, styler: &Styler, mono: bool, width: usize) -> String {
+fn symbol_row(d: &SymbolDelta, styler: &Styler, width: usize) -> String {
+    let mono = styler.mono();
     let name = d.name.as_ref();
     let renamed = name.is_some_and(|n| n.from != n.to);
     let relocated = d
@@ -239,6 +369,9 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, mono: bool, width: usize) -> Str
     }
     if d.order.is_some() {
         kinds.push("reordered");
+    }
+    if !d.refactor.is_empty() {
+        kinds.push("refactor");
     }
     if kinds.is_empty() {
         kinds.push("unchanged");
@@ -285,6 +418,8 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, mono: bool, width: usize) -> Str
         }
     } else if renamed || relocated {
         detail = "body unchanged".into();
+    } else if !d.refactor.is_empty() {
+        detail = "refactor hint".into();
     }
     let label = kinds.join("+");
     let row = format!("  {tag} {display}   {label}  {detail}");
@@ -363,6 +498,12 @@ fn row_tag(d: &SymbolDelta, mono: bool) -> String {
         } else {
             "○"
         }
+    } else if !d.refactor.is_empty() {
+        if mono {
+            "[x]"
+        } else {
+            "⤴"
+        }
     } else {
         " "
     };
@@ -376,7 +517,7 @@ fn row_tag(d: &SymbolDelta, mono: bool) -> String {
 /// Hunks with at least one changed line outside every symbol span on that
 /// side. Context alone never makes a hunk loose.
 fn loose_hunks(file: &FileChange) -> Vec<&semd_core::Hunk> {
-    let spans: Vec<(semd_core::LineSpan, semd_core::LineSpan)> = file
+    let spans: Vec<(LineSpan, LineSpan)> = file
         .symbols
         .iter()
         .filter_map(|d| d.location.as_ref().map(|l| (l.from_span, l.to_span)))
@@ -388,24 +529,41 @@ fn loose_hunks(file: &FileChange) -> Vec<&semd_core::Hunk> {
         .iter()
         .filter(|h| {
             h.lines.iter().any(|line| match line.kind {
-                semd_core::DiffLineKind::Added => {
+                DiffLineKind::Added => {
                     outside_spans(line.new_lineno, spans.iter().map(|(_, to)| to))
                 }
-                semd_core::DiffLineKind::Removed => {
+                DiffLineKind::Removed => {
                     outside_spans(line.old_lineno, spans.iter().map(|(from, _)| from))
                 }
-                semd_core::DiffLineKind::Context => false,
+                DiffLineKind::Context => false,
             })
         })
         .collect()
 }
 
-fn outside_spans<'a>(
-    line: Option<u32>,
-    mut spans: impl Iterator<Item = &'a semd_core::LineSpan>,
-) -> bool {
+fn outside_spans<'a>(line: Option<u32>, mut spans: impl Iterator<Item = &'a LineSpan>) -> bool {
     let Some(line) = line else {
         return true;
     };
     !spans.any(|span| line >= span.start && line <= span.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legend_has_mono_and_color_forms() {
+        assert!(legend_lines(true)[0].contains("[+]"));
+        assert!(legend_lines(false)[0].contains('+'));
+    }
+
+    #[test]
+    fn short_spec_only_shortens_hex_shas() {
+        assert_eq!(
+            short_spec("0123456789abcdef0123456789abcdef01234567"),
+            "0123456"
+        );
+        assert_eq!(short_spec("main"), "main");
+    }
 }
