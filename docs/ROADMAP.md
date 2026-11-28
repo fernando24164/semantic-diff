@@ -18,7 +18,7 @@ whose dependencies are complete and whose status is not `DONE`.
 | M3 Symbol extraction (Rust) | DONE | M1 | 2 sessions |
 | M4 Symbol matching + semantic view | DONE | M2, M3 | 2–3 sessions |
 | M5 Renderer polish | DONE | M4 | 2 sessions |
-| M6 Block moves, refactor hints, more languages | TODO | M4, M5 | 3 sessions |
+| M6 Block moves, refactor hints, more languages | DONE | M4, M5 | 3 sessions |
 | M7 GitHub PR / remote compare | TODO | M1, M4 | 2 sessions |
 | M8 Performance + parse cache | TODO | M4, M6 | 2 sessions |
 | M9 Release polish | TODO | all | 1 session |
@@ -415,35 +415,35 @@ snapshots reviewed and committed.
 
 ## M6 — Block moves, refactor hints, more languages
 
-**Status:** TODO · **Depends:** M4, M5 · **Estimate:** 3 sessions (6a/6b/6c)
+**Status:** DONE (`feat/m6-block-moves-refactors-languages`) · **Depends:** M4, M5 · **Estimate:** 3 sessions (6a/6b/6c)
 **Demo:** "41 lines moved from auth.rs:80–120 to session.rs:210–250", plus Python/TS/Go rename
 detection, plus "extracted from login (72%)".
 
 ### 6a — Block moves (1 session)
 
-- [ ] Gear-hash content-defined chunking over **changed lines only** (deleted vs added),
+- [x] Gear-hash content-defined chunking over **changed lines only** (deleted vs added),
       min 4 / max 64 / avg ≈16, BLAKE3 chunk fingerprint.
-- [ ] Match old↔new chunks globally; duplicate-fingerprint guard (> 8 occurrences = boilerplate);
+- [x] Match old↔new chunks globally; duplicate-fingerprint guard (> 8 occurrences = boilerplate);
       non-overlapping, nearest unique candidate.
-- [ ] Emit `BlockMove` assigned to destination file + cross-reference on source; caps per file.
-- [ ] Fixtures: `text/block-move`, `rust/block-move-within-file`,
+- [x] Emit `BlockMove` assigned to destination file + cross-reference on source; caps per file.
+- [x] Fixtures: `text/block-move`, `rust/block-move-within-file`,
       `rust/block-move-across-files`, `noise/boilerplate-move`.
 
 ### 6b — Languages (1 session)
 
-- [ ] Python, TypeScript, JavaScript, Go support via registry + query + qualified names.
-- [ ] Fixtures per language: `rename-function`, `method-move`, and one construct-specific case
+- [x] Python, TypeScript, JavaScript, Go support via registry + query + qualified names.
+- [x] Fixtures per language: `rename-function`, `method-move`, and one construct-specific case
       (decorator, arrow function const, Go receiver method).
-- [ ] Update `docs/ARCHITECTURE.md` language table and `docs/CLI.md` `--lang` values.
+- [x] Update `docs/ARCHITECTURE.md` language table and `docs/CLI.md` `--lang` values.
 
 ### 6c — Refactor hints (1 session)
 
-- [ ] Extract/inline detection from chunk overlap (≥ 60%, unique chunks); wrapper heuristic
+- [x] Extract/inline detection from chunk overlap (≥ 60%, unique chunks); wrapper heuristic
       (≤ 25 body tokens, single call); advisory only.
-- [ ] `RefactorHint` in JSON + annotations in semantic view; confidence and evidence.
-- [ ] Fixtures: `rust/extract-function`, `rust/inline-function`, `rust/wrapper`,
+- [x] `RefactorHint` in JSON + annotations in semantic view; confidence and evidence.
+- [x] Fixtures: `rust/extract-function`, `rust/inline-function`, `rust/wrapper`,
       `noise/coincidental-overlap`.
-- [ ] False-positive gate: `fixtures/noise/*` must produce zero hints.
+- [x] False-positive gate: `fixtures/noise/*` must produce zero hints.
 
 ### Acceptance
 
