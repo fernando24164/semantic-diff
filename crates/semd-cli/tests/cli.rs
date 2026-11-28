@@ -459,6 +459,26 @@ fn symbols_reports_non_utf8_paths_instead_of_omitting_them() {
     assert_eq!(files[0]["symbols"], serde_json::json!([]));
 }
 
+#[test]
+fn symbols_path_prefix_accepts_a_trailing_slash() {
+    let t = TestRepo::init();
+    t.write("src/lib.rs", "fn alpha() {}\n");
+    t.write("other.rs", "fn beta() {}\n");
+    t.commit("base");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["symbols", "HEAD", "--path", "src/"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("src/lib.rs"), "{text}");
+    assert!(!text.contains("other.rs"), "{text}");
+}
+
 #[cfg(unix)]
 #[test]
 fn rename_to_non_utf8_path_keeps_rename_status() {
