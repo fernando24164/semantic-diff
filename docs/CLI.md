@@ -63,7 +63,7 @@ known subcommand or flag, it is treated as `REVSPEC`.
 |---|---|---|
 | `--lang <LIST>` | all | Comma list: `rust,python,typescript,javascript,go`. Files not in the list are shown raw. |
 | `--min-confidence <0.0-1.0>` | `0.0` | Hide inferred rename/move/refactor rows below this confidence. Raw and added/removed rows are never hidden. |
-| `--only <LIST>` | all | Comma list of delta kinds: `added,removed,renamed,relocated,signature,body,blocks,refactors`. |
+| `--only <LIST>` | all | Comma list of delta kinds: `added,removed,renamed,relocated,signature,body,reformatted,reordered,blocks,refactors`. |
 | `--no-renames` | off | Disable file rename/move detection (git `--no-renames`). |
 | `--no-symbols` | off | Skip parsing/semantic analysis; equivalent to a delta-like raw diff + file statuses. |
 

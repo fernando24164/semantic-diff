@@ -699,6 +699,35 @@ fn min_confidence_never_hides_added_rows() {
 }
 
 #[test]
+fn min_confidence_keeps_reformatted_rows() {
+    let t = TestRepo::init();
+    t.write("lib.rs", "fn alpha() {\n    let x = 1;\n}\n");
+    let base = t.commit("base");
+    t.write("lib.rs", "fn alpha() {\n  let x = 1;\n}\n");
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--min-confidence",
+            "0.5",
+            "--theme",
+            "mono",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("[=] alpha"), "{text}");
+}
+
+#[test]
 fn side_by_side_renders_two_columns() {
     let t = TestRepo::init();
     t.write(
