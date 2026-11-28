@@ -2,6 +2,7 @@
   1 file changed   +1 -1
   files:   1 renamed
   symbols: 2 relocated · 1 renamed
+
   src/auth.rs -> src/session.rs   renamed · 83% similar
   [r] parse_jwt -> parse_token   renamed+relocated  src/auth.rs:1-4 -> src/sess…
   [>] validate   relocated  src/auth.rs:6-6 -> src/session.rs:6-6

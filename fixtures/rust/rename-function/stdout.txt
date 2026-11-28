@@ -2,5 +2,6 @@
   1 file changed   +1 -1
   files:   1 modified
   symbols: 1 renamed
+
   src/auth.rs   modified
   [r] parse_jwt -> parse_token   renamed  body unchanged
