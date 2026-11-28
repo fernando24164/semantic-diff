@@ -18,9 +18,11 @@ pub fn resolve_width(explicit: Option<usize>, tty_width: Option<usize>) -> usize
 }
 
 /// Display text: tabs expand to four spaces and other control characters
-/// are escaped so a source file cannot move the cursor.
+/// are escaped so a source file cannot move the cursor. A trailing `\r`
+/// from a CRLF line is a line ending, not content, so it is dropped.
 pub fn sanitize_text(text: &str) -> String {
     use std::fmt::Write as _;
+    let text = text.strip_suffix('\r').unwrap_or(text);
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -151,6 +153,7 @@ mod tests {
     fn tabs_expand_and_controls_escape() {
         assert_eq!(sanitize_text("a\tb"), "a    b");
         assert_eq!(sanitize_text("a\rb"), "a\\x0db");
+        assert_eq!(sanitize_text("line\r"), "line");
     }
 
     #[test]
