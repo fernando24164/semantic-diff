@@ -6,11 +6,14 @@ expression: "render(RenderMode::Semantic, Theme::Mono, false)"
   3 files changed   +2 -1
   files:   1 added · 2 modified
   symbols: 1 renamed
+
   src/main.rs   modified
   [r] old_call -> new_call   renamed  body unchanged
+
   README.md   added
   @@ -1,0 +1,1 @@
   +hello
+
   img.bin   modified
   (analysis skipped: binary)
   ! binary file; content not shown

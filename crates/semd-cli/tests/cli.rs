@@ -456,6 +456,32 @@ fn color_always_emits_ansi() {
 }
 
 #[test]
+fn dumb_terminal_and_color_never_emit_no_ansi() {
+    use std::process::Command as StdCommand;
+    let (t, base, head) = test_repo();
+    let bin = assert_cmd::cargo::cargo_bin("semd");
+    for (args, env) in [
+        (vec!["--from", &base, "--to", &head], Some(("TERM", "dumb"))),
+        (
+            vec!["--from", &base, "--to", &head, "--color", "never"],
+            None,
+        ),
+    ] {
+        let mut cmd = StdCommand::new(&bin);
+        cmd.current_dir(t.path()).args(&args);
+        if let Some((key, value)) = env {
+            cmd.env(key, value);
+        }
+        let out = cmd.output().unwrap();
+        assert!(out.status.success());
+        assert!(
+            !out.stdout.windows(2).any(|w| w == b"\x1b["),
+            "unexpected ANSI for {args:?}"
+        );
+    }
+}
+
+#[test]
 fn lang_filter_disables_rust_analysis() {
     let (t, base, head) = test_repo();
     // a.txt is not Rust either way; use a Rust repo instead.
@@ -484,6 +510,192 @@ fn lang_filter_disables_rust_analysis() {
     assert_eq!(value["files"][0]["analysis"]["state"], "skipped");
     assert_eq!(value["files"][0]["language"], "rust");
     let _ = (t, base, head);
+}
+
+#[test]
+fn default_mode_is_semantic() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("semantic diff"), "{text}");
+}
+
+#[test]
+fn only_filters_rows_but_not_summary() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn old_name() {\n    let x = 1;\n    let y = x + 1;\n}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn new_name() {\n    let x = 1;\n    let y = x + 1;\n}\n",
+    );
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from", &base, "--to", &head, "--only", "body", "--theme", "mono",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(!text.contains("old_name -> new_name"), "{text}");
+    assert!(text.contains("1 renamed"), "summary stays full:\n{text}");
+}
+
+#[test]
+fn min_confidence_never_hides_added_rows() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn existing() {\n    let x = 1;\n    let y = x + 1;\n}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn existing() {\n    let x = 1;\n    let y = x + 1;\n}\nfn brand_new() {\n    let a = 1;\n    let b = a + 1;\n}\n",
+    );
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--min-confidence",
+            "1.0",
+            "--theme",
+            "mono",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("brand_new"), "{text}");
+}
+
+#[test]
+fn side_by_side_renders_two_columns() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn f() {\n    let x = 1;\n    let y = x + 1;\n}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn f() {\n    let x = 2;\n    let y = x + 2;\n}\n",
+    );
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--side-by-side",
+            "--theme",
+            "mono",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains('│'), "{text}");
+    assert!(text.contains("let x = 1"), "{text}");
+    assert!(text.contains("let x = 2"), "{text}");
+}
+
+#[test]
+fn sort_path_overrides_status_grouping() {
+    let t = TestRepo::init();
+    t.write("m.rs", "fn m() {\n    let x = 1;\n}\n");
+    let base = t.commit("base");
+    t.write("m.rs", "fn m() {\n    let x = 2;\n}\n");
+    t.write("a.rs", "fn a() {\n    let y = 1;\n}\n");
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from", &base, "--to", &head, "--sort", "path", "--theme", "mono",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    let a = text.find("a.rs").unwrap();
+    let m = text.find("m.rs").unwrap();
+    assert!(a < m, "path sort should put a.rs first:\n{text}");
+}
+
+#[test]
+fn legend_is_forced_and_conflicts_with_no_legend() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from", &base, "--to", &head, "--legend", "--theme", "mono",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("[+] added"), "{text}");
+
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--legend", "--no-legend"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("cannot combine"));
+}
+
+#[test]
+fn only_rejects_unknown_kind() {
+    let (t, base, head) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--only", "added,klingon"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("unknown --only kind"));
+}
+
+#[test]
+fn min_confidence_rejects_out_of_range() {
+    let (t, base, head) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--min-confidence", "1.5"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("within 0.0-1.0"));
 }
 
 #[test]

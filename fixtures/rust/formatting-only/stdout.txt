@@ -2,5 +2,6 @@
   1 file changed   +5 -2
   files:   1 modified
   symbols: 1 reformatted
+
   lib.rs   modified
   [=] f   reformatted

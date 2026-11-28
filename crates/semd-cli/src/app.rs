@@ -3,7 +3,9 @@
 use std::io::{IsTerminal as _, Write as _};
 
 use semd_git::{DiffRequest, Repo, RevSpec};
-use semd_render::{layout, theme, RenderError, RenderMode, RenderOptions};
+use semd_render::{
+    filter::DeltaKinds, layout, theme, RenderError, RenderMode, RenderOptions, SortOrder,
+};
 
 use crate::{args::*, config_load, exit};
 
@@ -44,6 +46,16 @@ fn run_diff(args: DiffArgs) -> i32 {
         Ok(m) => m,
         Err(e) => return fail(&e),
     };
+    let only = match args.only.as_deref().map(DeltaKinds::from_csv).transpose() {
+        Ok(kinds) => kinds.unwrap_or_else(DeltaKinds::all),
+        Err(e) => return fail(&e),
+    };
+    if !(0.0..=1.0).contains(&args.min_confidence) {
+        return fail("--min-confidence must be within 0.0-1.0");
+    }
+    if args.legend && args.no_legend {
+        return fail("cannot combine --legend with --no-legend");
+    }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let repo = match Repo::discover(&cwd) {
@@ -130,6 +142,15 @@ fn run_diff(args: DiffArgs) -> i32 {
         },
         color_enabled,
         width,
+        side_by_side: args.side_by_side,
+        legend: args.legend || (!args.no_legend && stdout_is_tty),
+        expanded: args.expanded,
+        sort: match args.sort {
+            SortArg::Status => SortOrder::Status,
+            SortArg::Path => SortOrder::Path,
+        },
+        only,
+        min_confidence: args.min_confidence,
     };
 
     let stream_choice = if color_enabled {
@@ -220,7 +241,7 @@ fn resolve_mode(args: &DiffArgs) -> Result<RenderMode, String> {
         }
         return Ok(flag);
     }
-    Ok(match args.mode.unwrap_or(ModeArg::Raw) {
+    Ok(match args.mode.unwrap_or(ModeArg::Semantic) {
         ModeArg::Raw => RenderMode::Raw,
         ModeArg::Stat => RenderMode::Stat,
         ModeArg::Json => RenderMode::Json,

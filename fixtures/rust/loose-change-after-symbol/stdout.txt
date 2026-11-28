@@ -2,6 +2,7 @@
   1 file changed   +1 -0
   files:   1 modified
   symbols: no changes
+
   lib.rs   modified
   @@ -1,3 +1,4 @@
    fn alpha() {

@@ -817,6 +817,7 @@ dependencies = [
  "insta",
  "semd-core",
  "serde_json",
+ "similar",
  "thiserror",
  "unicode-width",
 ]

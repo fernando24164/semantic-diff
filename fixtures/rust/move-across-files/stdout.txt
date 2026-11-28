@@ -2,5 +2,6 @@
   1 file changed   +0 -0
   files:   1 moved
   symbols: 1 relocated
+
   src/auth.rs -> src/session/auth.rs   moved · 100% similar
   [>] login   relocated  src/auth.rs:1-4 -> src/session/auth.rs:1-4
