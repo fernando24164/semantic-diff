@@ -65,7 +65,6 @@ known subcommand or flag, it is treated as `REVSPEC`.
 | `--min-confidence <0.0-1.0>` | `0.0` | Hide inferred rename/move/refactor rows below this confidence. Raw and added/removed rows are never hidden. |
 | `--only <LIST>` | all | Comma list of delta kinds: `added,removed,renamed,relocated,signature,body,reformatted,reordered,blocks,refactors`. |
 | `--no-renames` | off | Disable file rename/move detection (git `--no-renames`). |
-| `--no-symbols` | off | Skip parsing/semantic analysis; equivalent to a delta-like raw diff + file statuses. |
 
 ### Rendering
 
@@ -82,12 +81,14 @@ known subcommand or flag, it is treated as `REVSPEC`.
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--config <PATH>` | discovered | Explicit config file. |
-| `--no-config` | off | Ignore all config files. |
-| `--cache-dir <PATH>` | `$XDG_CACHE_HOME/semd` | Cache location. |
-| `--no-cache` | off | Disable parse cache (M8+). |
-| `--jobs <N>` | logical CPUs | Parallelism for parsing. |
+| `--config <PATH>` | — | M9+: explicit config file. |
+| `--no-config` | — | M9+: ignore config files. |
+| `--cache-dir <PATH>` | — | M9+: cache location. |
+| `--no-cache` | — | M8+: disable the parse cache. |
+| `--jobs <N>` | — | M8+: parallelism for parsing. |
 | `--exit-code` | off | Exit 1 when any change is present. |
+
+Flags marked M8+/M9+ are not implemented yet; the current binary rejects them.
 
 ### Examples
 
@@ -186,9 +187,9 @@ print `Binary files a/x and b/y differ`.
 ### 6.3 Stat
 
 ```text
- 5 files changed, 212 insertions(+), 67 deletions(-)
- 1 file moved, 1 added, 3 modified
- 3 symbols relocated, 2 renamed, 1 signature change, 4 body edits
+1 file changed, 2 insertions(+), 1 deletions(-)
+src/lib.rs | 3 +2, -1 ++-
+README.md | 1 +1, -0 +
 ```
 
 ### 6.4 JSON
@@ -320,6 +321,8 @@ changing types, or changing semantics requires `schema_version` + 1 and a deprec
 
 ## 8. Configuration
 
+**Status:** not implemented; planned for M9. This section describes the intended file format.
+
 Discovery order (first existing wins per layer; layers merge):
 
 1. `--config <PATH>` (exclusive if given, still merged with CLI flags)
@@ -372,11 +375,12 @@ hiding changed files is dangerous in review.
 | `NO_COLOR` | Disable color (unless `--color=always`). |
 | `CLICOLOR_FORCE=1` | Force color when piped. |
 | `TERM=dumb` | Mono output. |
-| `SEMD_CONFIG` | Config path (lower precedence than `--config`). |
-| `SEMD_CACHE_DIR` | Cache root override. |
-| `SEMD_THEME` | Default theme override. |
+| `SEMD_CONFIG` | M9+: config path (lower precedence than `--config`). |
+| `SEMD_CACHE_DIR` | M9+: cache root override. |
+| `SEMD_THEME` | M9+: default theme override. |
 | `GITHUB_TOKEN`, `GH_TOKEN` | GitHub API auth. |
-| `RUST_LOG` | `tracing` filter (stderr only). |
+
+Variables marked M9+ are not read yet.
 
 ---
 
