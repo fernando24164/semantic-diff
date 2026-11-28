@@ -73,7 +73,7 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, opts: &RenderOptions) -> V
     // Failed reads: header plus the reason, never silent.
     if let AnalysisState::Failed { message } = &file.analysis {
         out.push(truncate_to_width(
-            &format!("semd: cannot show content: {message}"),
+            &format!("semd: cannot show content: {}", sanitize_text(message)),
             width,
         ));
         return out;
@@ -129,11 +129,20 @@ pub(crate) fn format_hunk(hunk: &semd_core::Hunk, styler: &Styler, width: usize)
 /// are only a last resort when both refs are missing (failed reads).
 fn sides(file: &FileChange) -> (String, String) {
     match (&file.old, &file.new) {
-        (Some(old), Some(new)) => (format!("a/{}", old.path), format!("b/{}", new.path)),
-        (Some(old), None) => (format!("a/{}", old.path), "/dev/null".to_owned()),
-        (None, Some(new)) => ("/dev/null".to_owned(), format!("b/{}", new.path)),
+        (Some(old), Some(new)) => (
+            format!("a/{}", sanitize_text(&old.path.0)),
+            format!("b/{}", sanitize_text(&new.path.0)),
+        ),
+        (Some(old), None) => (
+            format!("a/{}", sanitize_text(&old.path.0)),
+            "/dev/null".to_owned(),
+        ),
+        (None, Some(new)) => (
+            "/dev/null".to_owned(),
+            format!("b/{}", sanitize_text(&new.path.0)),
+        ),
         (None, None) => {
-            let p = fallback(file).unwrap_or_else(|| "<unknown>".to_owned());
+            let p = sanitize_text(&fallback(file).unwrap_or_else(|| "<unknown>".to_owned()));
             (format!("a/{p}"), format!("b/{p}"))
         }
     }
@@ -153,7 +162,7 @@ fn rename_of(file: &FileChange) -> Option<(String, String, f32)> {
         semd_core::FileStatus::RenamedAndMoved { similarity } => similarity,
         _ => return None,
     };
-    let old = file.old.as_ref()?.path.0.clone();
-    let new = file.new.as_ref()?.path.0.clone();
+    let old = sanitize_text(&file.old.as_ref()?.path.0);
+    let new = sanitize_text(&file.new.as_ref()?.path.0);
     Some((old, new, sim))
 }

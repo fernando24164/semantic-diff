@@ -4,7 +4,11 @@
 
 use semd_core::{ChangeSet, DiffLineKind};
 
-use crate::{layout::truncate_to_width, theme::Styler, RenderError, RenderOptions};
+use crate::{
+    layout::{sanitize_text, truncate_to_width},
+    theme::Styler,
+    RenderError, RenderOptions,
+};
 
 /// Render the `--stat` summary.
 pub fn render_stat(
@@ -46,6 +50,7 @@ pub fn render_stat(
                 })
                 .unwrap_or_else(|| "<unknown>".to_owned()),
         };
+        let path = sanitize_text(&path);
         // Files without content changes (binary, submodules, mode changes)
         // report a bare zero instead of a meaningless histogram.
         let row = if added + removed == 0 {
