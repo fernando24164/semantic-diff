@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "block_moves": [],
+      "symbols": [
+        {
+          "name": { "from": "existing", "to": "existing" },
+          "body": { "removed_lines": 0 },
+          "refactor": []
+        },
+        {
+          "name": { "from": "beta", "to": "beta" },
+          "refactor": []
+        }
+      ]
+    }
+  ]
+}

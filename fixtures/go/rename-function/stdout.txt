@@ -1,0 +1,7 @@
+  semantic diff  c97a72a...c90bbfd
+  1 file changed   +1 -1
+  files:   1 modified
+  symbols: 1 renamed
+
+  app.go   modified
+  [r] Parse -> Decode   renamed  body unchanged

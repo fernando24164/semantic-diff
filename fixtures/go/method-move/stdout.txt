@@ -1,0 +1,29 @@
+  semantic diff  a61d827...df60ce2
+  2 files changed   +6 -6
+  files:   2 modified
+  symbols: 1 relocated · 1 signature change
+
+  client.go   modified
+  [>] Start   relocated+signature  func (s *Server) Start(port int) int -> func…
+  @@ -3,3 +3,9 @@
+   type Client struct {
+       name string
+   }
+  +
+  +func (c *Client) Start(port int) int {
+  +    first := port + 1
+  +    second := first * 2
+  +    return second
+  +}
+
+  server.go   modified
+  @@ -3,9 +3,3 @@
+   type Server struct {
+       port int
+   }
+  -
+  -func (s *Server) Start(port int) int {
+  -    first := port + 1
+  -    second := first * 2
+  -    return second
+  -}

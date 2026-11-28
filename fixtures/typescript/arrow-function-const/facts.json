@@ -1,0 +1,13 @@
+{
+  "files": [
+    {
+      "symbols": [
+        {
+          "name": { "from": "make", "to": "build" },
+          "location": { "from_path": "app.ts", "to_path": "app.ts" },
+          "body": null
+        }
+      ]
+    }
+  ]
+}

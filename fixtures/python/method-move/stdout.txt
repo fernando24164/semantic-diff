@@ -1,0 +1,12 @@
+  semantic diff  dc5a3ee...ed2613d
+  2 files changed   +6 -6
+  files:   2 modified
+  symbols: 1 relocated · 2 body edits
+
+  models.py   modified
+  [~] User   body  +1 -5 · 0% similar
+
+  storage.py   modified
+  [~] Store   body  +5 -1 · 0% similar
+  [>] save   relocated  models.py:2-6 -> storage.py:2-6
+  [>] 5 lines moved  models.py:2-6 -> storage.py:2-6

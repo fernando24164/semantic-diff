@@ -1,0 +1,9 @@
+  semantic diff  f322e7c...314803d
+  1 file changed   +4 -4
+  files:   1 modified
+  symbols: 2 body edits
+
+  src/lib.rs   modified
+  [~] alpha   body  +0 -4 · 0% similar
+  [~] beta   body  +4 -0 · 0% similar
+  [>] 4 lines moved  src/lib.rs:2-5 -> src/lib.rs:7-10

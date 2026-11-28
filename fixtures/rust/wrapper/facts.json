@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "symbols": [
+        {
+          "name": { "to": "wrapper" },
+          "refactor": [
+            {
+              "wrapper": {
+                "wraps": { "path": "src/lib.rs", "name": "inner" },
+                "confidence": 0.6
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

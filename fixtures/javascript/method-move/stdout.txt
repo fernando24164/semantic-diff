@@ -1,0 +1,11 @@
+  semantic diff  758746e...42c974c
+  2 files changed   +8 -8
+  files:   2 modified
+  symbols: 1 relocated · 2 body edits
+
+  models.js   modified
+  [~] User   body  +1 -7 · 0% similar
+
+  storage.js   modified
+  [~] Store   body  +7 -1 · 0% similar
+  [>] save   relocated  models.js:2-6 -> storage.js:2-6

@@ -1,0 +1,21 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "old": { "path": "app.go" },
+      "new": { "path": "app.go" },
+      "symbols": [
+        {
+          "name": { "from": "Parse", "to": "Decode" },
+          "location": {
+            "from_path": "app.go",
+            "to_path": "app.go",
+            "from_span": { "start": 3, "end": 7 },
+            "to_span": { "start": 3, "end": 7 }
+          },
+          "body": null
+        }
+      ]
+    }
+  ]
+}

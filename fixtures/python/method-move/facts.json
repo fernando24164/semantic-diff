@@ -1,0 +1,27 @@
+{
+  "summary": { "block_moves": 1 },
+  "files": [
+    {
+      "old": { "path": "models.py" },
+      "symbols": [{ "name": { "from": "User", "to": "User" } }]
+    },
+    {
+      "old": { "path": "storage.py" },
+      "block_moves": [
+        {
+          "from": { "path": "models.py", "span": { "start": 2, "end": 6 } },
+          "to": { "path": "storage.py", "span": { "start": 2, "end": 6 } },
+          "lines": 5
+        }
+      ],
+      "symbols": [
+        { "name": { "from": "Store", "to": "Store" } },
+        {
+          "name": { "from": "save", "to": "save" },
+          "location": { "from_path": "models.py", "to_path": "storage.py" },
+          "body": null
+        }
+      ]
+    }
+  ]
+}
