@@ -22,8 +22,6 @@ pub(crate) struct Chunk {
     pub fingerprint: [u8; 32],
     /// Non-empty lines in the chunk.
     pub non_empty: u32,
-    /// Total lines in the chunk.
-    pub lines: u32,
 }
 
 /// Gear table: a fixed pseudo-random value per byte. Generated at compile
@@ -103,7 +101,6 @@ fn chunk_of(lines: &[Line]) -> Chunk {
         end: lines[lines.len() - 1].lineno,
         fingerprint: *hasher.finalize().as_bytes(),
         non_empty,
-        lines: lines.len() as u32,
     }
 }
 
@@ -141,7 +138,7 @@ mod tests {
         let a = chunk_lines(&input, 4, 8);
         let b = chunk_lines(&input, 4, 8);
         assert_eq!(a, b);
-        assert!(a.iter().all(|c| c.lines >= 1 && c.lines <= 8));
+        assert!(a.iter().all(|c| c.end - c.start < 8));
         // Chunks tile the input in order.
         assert_eq!(a.first().unwrap().start, 1);
         assert_eq!(a.last().unwrap().end, 12);
