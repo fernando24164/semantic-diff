@@ -9,8 +9,11 @@ use semd_core::{
 };
 
 use crate::{
-    layout::truncate_to_width, raw::format_hunk, side, theme::Styler, RenderError, RenderOptions,
-    SortOrder,
+    layout::{sanitize_text, truncate_to_width},
+    raw::format_hunk,
+    side,
+    theme::Styler,
+    RenderError, RenderOptions, SortOrder,
 };
 
 /// Render the `--mode semantic` view.
@@ -63,7 +66,10 @@ fn header_lines(cs: &ChangeSet, opts: &RenderOptions, styler: &Styler) -> Vec<St
             title.push_str(&format!("   (merge-base {})", &commit.to_string()[..7]));
         }
     }
-    out.push(truncate_to_width(&styler.header(&title), opts.width));
+    out.push(truncate_to_width(
+        &styler.header(&sanitize_text(&title)),
+        opts.width,
+    ));
     let s = &cs.summary;
     out.push(truncate_to_width(
         &format!(
@@ -116,7 +122,10 @@ fn header_lines(cs: &ChangeSet, opts: &RenderOptions, styler: &Styler) -> Vec<St
     for warning in &cs.warnings {
         out.push(format!(
             "  ! {}",
-            truncate_to_width(&warning.message, opts.width.saturating_sub(4))
+            truncate_to_width(
+                &sanitize_text(&warning.message),
+                opts.width.saturating_sub(4)
+            )
         ));
     }
     out
@@ -172,7 +181,7 @@ fn file_lines(file: &FileChange, opts: &RenderOptions, styler: &Styler) -> Vec<S
         }
         semd_core::AnalysisState::Failed { message } => {
             out.push(truncate_to_width(
-                &format!("  (analysis failed: {message})"),
+                &format!("  (analysis failed: {})", sanitize_text(message)),
                 opts.width,
             ));
         }
@@ -181,7 +190,7 @@ fn file_lines(file: &FileChange, opts: &RenderOptions, styler: &Styler) -> Vec<S
     for w in &file.warnings {
         out.push(format!(
             "  ! {}",
-            truncate_to_width(&w.message, opts.width.saturating_sub(4))
+            truncate_to_width(&sanitize_text(&w.message), opts.width.saturating_sub(4))
         ));
     }
 
@@ -261,6 +270,7 @@ fn file_header(file: &FileChange, styler: &Styler, width: usize) -> String {
             format!("renamed+moved · {}% similar", pct(similarity))
         }
     };
+    let label = sanitize_text(&label);
     let line = truncate_to_width(&format!("  {label}   {status}"), width);
     match file.status {
         semd_core::FileStatus::Added => styler.add(&line),
@@ -352,6 +362,7 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, width: usize) -> String {
         }
         _ => name.map(|n| n.to.clone()).unwrap_or_else(|| "?".into()),
     };
+    let display = sanitize_text(&display);
     let mut kinds: Vec<&str> = Vec::new();
     if d.old.is_none() {
         kinds.push("added");
@@ -427,6 +438,7 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, width: usize) -> String {
     } else if renamed || relocated {
         detail = "body unchanged".into();
     }
+    let detail = sanitize_text(&detail);
     let label = kinds.join("+");
     let row = format!("  {tag} {display}   {label}  {detail}");
     let row = truncate_to_width(row.trim_end(), width);
@@ -463,6 +475,7 @@ fn block_move_row(block: &BlockMove, styler: &Styler, width: usize) -> String {
         block.to.span.start,
         block.to.span.end
     );
+    let row = sanitize_text(&row);
     let row = truncate_to_width(row.trim_end(), width);
     styler.mv(&row)
 }

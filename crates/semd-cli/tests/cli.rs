@@ -64,6 +64,52 @@ fn outside_a_repo_exits_2() {
 }
 
 #[test]
+fn control_bytes_in_filenames_are_escaped_in_human_output() {
+    let t = TestRepo::init();
+    // ESC is legal in a git path and starts a terminal control sequence.
+    let evil = "evil\u{1b}[31mred.rs";
+    t.write(evil, "fn ok() {}\n");
+    t.commit("base");
+    t.write(evil, "fn ok() { let x = 1; }\n");
+
+    for args in [
+        vec!["--raw", "--theme", "mono", "--color", "always"],
+        vec!["--stat", "--theme", "mono", "--color", "always"],
+        vec!["--theme", "mono", "--color", "always"],
+    ] {
+        let out = semd()
+            .current_dir(t.path())
+            .args(&args)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            !text.contains('\u{1b}'),
+            "{args:?} leaked an escape:\n{text}"
+        );
+        assert!(text.contains("\\x1b"), "{args:?} lost the path:\n{text}");
+    }
+
+    let out = semd()
+        .current_dir(t.path())
+        .arg("symbols")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(
+        !text.contains('\u{1b}'),
+        "symbols leaked an escape:\n{text}"
+    );
+    assert!(text.contains("\\x1b"), "symbols lost the path:\n{text}");
+}
+
+#[test]
 fn json_mode_reports_schema_version_1() {
     let (t, base, head) = test_repo();
     let out = semd()

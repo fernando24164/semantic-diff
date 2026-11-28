@@ -409,7 +409,7 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
                 writeln!(
                     out,
                     "{} ({}, {} symbols)",
-                    file.path,
+                    layout::sanitize_text(file.path),
                     file.language,
                     file.symbols.len()
                 )?;
@@ -420,7 +420,7 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
                         out,
                         "  {} {} [{}-{}]",
                         kind.trim_matches('"'),
-                        symbol.qualified_name,
+                        layout::sanitize_text(&symbol.qualified_name),
                         symbol.span.start,
                         symbol.span.end
                     )?;
@@ -444,7 +444,7 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
 }
 
 fn fail(message: &str) -> i32 {
-    eprintln!("semd: error: {message}");
+    eprintln!("semd: error: {}", layout::sanitize_text(message));
     exit::ERROR
 }
 
