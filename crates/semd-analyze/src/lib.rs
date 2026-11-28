@@ -7,8 +7,11 @@
 
 #![forbid(unsafe_code)]
 
+mod blocks;
+mod chunks;
 pub mod files;
 pub mod pipeline;
+mod refactor;
 pub mod similarity;
 pub mod symbols;
 

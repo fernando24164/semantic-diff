@@ -9,6 +9,7 @@ license.workspace = true
 semd-core = { path = "../semd-core" }
 semd-parse = { path = "../semd-parse" }
 rayon.workspace = true
+blake3.workspace = true
 
 [dev-dependencies]
 semd-git = { path = "../semd-git" }

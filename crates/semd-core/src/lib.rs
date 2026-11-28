@@ -18,7 +18,7 @@ pub mod ids;
 pub mod revision;
 pub mod symbol;
 
-pub use block::{BlockMove, Side, SymbolRef};
+pub use block::{BlockMove, Location, Side, SymbolRef};
 pub use changeset::{
     AnalysisState, ChangeSet, FileCounts, SkipReason, Summary, SymbolCounts, Warning, WarningCode,
 };

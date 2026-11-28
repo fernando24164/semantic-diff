@@ -27,10 +27,20 @@ pub struct ParsedFile {
 }
 
 /// Extract symbols from `text`. Returns `None` when the path's language is
-/// unsupported (M3: everything but Rust).
+/// unsupported.
 pub fn extract_file(path: &RepoPath, text: &str) -> Result<Option<ParsedFile>, ParseError> {
     match detect_language(path) {
         Some(Language::Rust) => langs::rust::extract(text).map(Some),
+        Some(Language::Python) => {
+            langs::generic::extract(&langs::generic::python::SPEC, text).map(Some)
+        }
+        Some(Language::TypeScript) => {
+            langs::generic::extract(&langs::generic::typescript::SPEC, text).map(Some)
+        }
+        Some(Language::JavaScript) => {
+            langs::generic::extract(&langs::generic::javascript::SPEC, text).map(Some)
+        }
+        Some(Language::Go) => langs::generic::extract(&langs::generic::go::SPEC, text).map(Some),
         None => Ok(None),
     }
 }

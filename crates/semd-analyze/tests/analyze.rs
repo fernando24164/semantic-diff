@@ -378,6 +378,161 @@ fn strict_thresholds_suppress_fuzzy_pairing() {
 }
 
 #[test]
+fn block_move_within_file_is_reported() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn alpha() {\n    step_one();\n    step_two();\n    step_three();\n    step_four();\n    tail_a();\n}\n\nfn beta() {\n    keep_b();\n}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn alpha() {\n    tail_a();\n}\n\nfn beta() {\n    keep_b();\n    step_one();\n    step_two();\n    step_three();\n    step_four();\n}\n",
+    );
+    let head = t.commit("move");
+
+    let cs = analyze_range(&t, &base, &head);
+    assert_eq!(cs.summary.block_moves, 1, "{cs:?}");
+    let file = &cs.files[0];
+    assert_eq!(file.block_moves.len(), 1);
+    let block = &file.block_moves[0];
+    assert_eq!(block.from.path.0, "lib.rs");
+    assert_eq!(block.to.path.0, "lib.rs");
+    assert!(block.lines >= 4, "{block:?}");
+    assert_eq!(block.confidence, 1.0);
+}
+
+#[test]
+fn block_move_across_files_is_reported_on_destination() {
+    let t = TestRepo::init();
+    t.write(
+        "src/a.rs",
+        "fn alpha() {\n    step_one();\n    step_two();\n    step_three();\n    step_four();\n    tail_a();\n}\n",
+    );
+    t.write("src/b.rs", "fn beta() {\n    keep_b();\n}\n");
+    let base = t.commit("base");
+    t.write("src/a.rs", "fn alpha() {\n    tail_a();\n}\n");
+    t.write(
+        "src/b.rs",
+        "fn beta() {\n    keep_b();\n    step_one();\n    step_two();\n    step_three();\n    step_four();\n}\n",
+    );
+    let head = t.commit("move");
+
+    let cs = analyze_range(&t, &base, &head);
+    assert_eq!(cs.summary.block_moves, 1, "{cs:?}");
+    let dest = cs
+        .files
+        .iter()
+        .find(|f| f.block_moves.len() == 1)
+        .expect("destination file holds the block move");
+    let block = &dest.block_moves[0];
+    assert_eq!(block.from.path.0, "src/a.rs");
+    assert_eq!(block.to.path.0, "src/b.rs");
+}
+
+#[test]
+fn extract_function_is_a_hint_on_the_added_row() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn login() {\n    validate();\n    issue();\n    persist();\n    audit();\n    done();\n}\n\nfn validate() {}\nfn issue() {}\nfn persist() {}\nfn audit() {}\nfn done() {}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn login() {\n    setup();\n    done();\n}\n\nfn setup() {\n     validate();\n     issue();\n     persist();\n     audit();\n}\n\nfn validate() {}\nfn issue() {}\nfn persist() {}\nfn audit() {}\nfn done() {}\n",
+    );
+    let head = t.commit("extract");
+
+    let cs = analyze_range(&t, &base, &head);
+    let added = symbols(&cs)
+        .iter()
+        .find(|d| d.old.is_none() && d.name.as_ref().is_some_and(|n| n.to == "setup"))
+        .copied()
+        .expect("setup row");
+    assert_eq!(added.refactor.len(), 1, "{added:?}");
+    match &added.refactor[0] {
+        semd_core::RefactorHint::Extract {
+            into,
+            from,
+            coverage,
+        } => {
+            assert_eq!(into.name, "setup");
+            assert_eq!(from.len(), 1, "{from:?}");
+            assert_eq!(from[0].name, "login");
+            assert!(*coverage >= 0.6, "{coverage}");
+        }
+        other => panic!("expected extract hint, got {other:?}"),
+    }
+}
+
+#[test]
+fn inline_function_is_a_hint_on_the_removed_row() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn login() {\n    done();\n}\n\nfn setup() {\n    validate();\n    issue();\n    persist();\n    audit();\n}\n\nfn validate() {}\nfn issue() {}\nfn persist() {}\nfn audit() {}\nfn done() {}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn login() {\n     validate();\n     issue();\n     persist();\n     audit();\n    done();\n}\n\nfn validate() {}\nfn issue() {}\nfn persist() {}\nfn audit() {}\nfn done() {}\n",
+    );
+    let head = t.commit("inline");
+
+    let cs = analyze_range(&t, &base, &head);
+    let removed = symbols(&cs)
+        .iter()
+        .find(|d| d.new.is_none() && d.name.as_ref().is_some_and(|n| n.from == "setup"))
+        .copied()
+        .expect("setup row");
+    assert_eq!(removed.refactor.len(), 1, "{removed:?}");
+    match &removed.refactor[0] {
+        semd_core::RefactorHint::Inline {
+            from,
+            into,
+            coverage,
+        } => {
+            assert_eq!(from.name, "setup");
+            assert_eq!(into.len(), 1, "{into:?}");
+            assert_eq!(into[0].name, "login");
+            assert!(*coverage >= 0.6, "{coverage}");
+        }
+        other => panic!("expected inline hint, got {other:?}"),
+    }
+}
+
+#[test]
+fn wrapper_is_a_low_confidence_hint() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "fn inner(x: u32) -> u32 {\n    x + 1\n}\n\nfn caller(x: u32) -> u32 {\n    inner(x)\n}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "fn inner(x: u32) -> u32 {\n    x + 1\n}\n\nfn wrapper(x: u32) -> u32 {\n    inner(x)\n}\n\nfn caller(x: u32) -> u32 {\n    wrapper(x)\n}\n",
+    );
+    let head = t.commit("wrapper");
+
+    let cs = analyze_range(&t, &base, &head);
+    let added = symbols(&cs)
+        .iter()
+        .find(|d| d.old.is_none() && d.name.as_ref().is_some_and(|n| n.to == "wrapper"))
+        .copied()
+        .expect("wrapper row");
+    assert_eq!(added.refactor.len(), 1, "{added:?}");
+    match &added.refactor[0] {
+        semd_core::RefactorHint::Wrapper { wraps, confidence } => {
+            assert_eq!(wraps.name, "inner");
+            assert!(*confidence >= 0.6, "{confidence}");
+        }
+        other => panic!("expected wrapper hint, got {other:?}"),
+    }
+}
+
+#[test]
 fn total_symbol_budget_truncates_deterministically() {
     let t = TestRepo::init();
     let mut src = String::new();

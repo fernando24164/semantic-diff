@@ -4,7 +4,9 @@
 //! Glyphs are used in color themes; `--theme mono` (or color disabled)
 //! switches to ASCII tags: `[+] [-] [r] [>] [s] [~] [=] [o] [x]`.
 
-use semd_core::{ChangeSet, DiffLineKind, FileChange, LineSpan, SymbolDelta};
+use semd_core::{
+    BlockMove, ChangeSet, DiffLineKind, FileChange, LineSpan, RefactorHint, SymbolDelta,
+};
 
 use crate::{
     layout::truncate_to_width, raw::format_hunk, side, theme::Styler, RenderError, RenderOptions,
@@ -207,6 +209,10 @@ fn file_lines(file: &FileChange, opts: &RenderOptions, styler: &Styler) -> Vec<S
         ));
     }
 
+    for block in &file.block_moves {
+        out.push(block_move_row(block, styler, opts.width));
+    }
+
     for hunk in loose_hunks(file) {
         let inner = opts.width.saturating_sub(2);
         if opts.side_by_side {
@@ -378,7 +384,9 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, width: usize) -> String {
     }
     let tag = row_tag(d, mono);
     let mut detail = String::new();
-    if let Some(b) = &d.body {
+    if !d.refactor.is_empty() {
+        detail = refactor_detail(d);
+    } else if let Some(b) = &d.body {
         detail = format!(
             "+{} -{} · {}% similar",
             added_of(d),
@@ -418,8 +426,6 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, width: usize) -> String {
         }
     } else if renamed || relocated {
         detail = "body unchanged".into();
-    } else if !d.refactor.is_empty() {
-        detail = "refactor hint".into();
     }
     let label = kinds.join("+");
     let row = format!("  {tag} {display}   {label}  {detail}");
@@ -438,6 +444,65 @@ fn symbol_row(d: &SymbolDelta, styler: &Styler, width: usize) -> String {
         row
     } else {
         styler.muted(&row)
+    }
+}
+
+/// One row per block move: both endpoints, attached to the destination.
+fn block_move_row(block: &BlockMove, styler: &Styler, width: usize) -> String {
+    let mono = styler.mono();
+    let arrow = if mono { "->" } else { "→" };
+    let tag = if mono { "[>]" } else { "⇄" };
+    let word = if block.lines == 1 { "line" } else { "lines" };
+    let row = format!(
+        "  {tag} {} {word} moved  {}:{}-{} {arrow} {}:{}-{}",
+        block.lines,
+        block.from.path,
+        block.from.span.start,
+        block.from.span.end,
+        block.to.path,
+        block.to.span.start,
+        block.to.span.end
+    );
+    let row = truncate_to_width(row.trim_end(), width);
+    styler.mv(&row)
+}
+
+/// Human annotation for the hints attached to a row.
+fn refactor_detail(d: &SymbolDelta) -> String {
+    let mut parts = Vec::new();
+    for hint in &d.refactor {
+        match hint {
+            RefactorHint::Extract { from, coverage, .. } => {
+                parts.push(format!(
+                    "extracted from {} ({}%)",
+                    hint_names(from),
+                    pct(*coverage)
+                ));
+            }
+            RefactorHint::Inline { into, coverage, .. } => {
+                parts.push(format!(
+                    "inlined into {} ({}%)",
+                    hint_names(into),
+                    pct(*coverage)
+                ));
+            }
+            RefactorHint::Wrapper { wraps, confidence } => {
+                parts.push(format!("wraps {} ({}%)", ref_name(wraps), pct(*confidence)));
+            }
+        }
+    }
+    parts.join(" · ")
+}
+
+fn hint_names(refs: &[semd_core::SymbolRef]) -> String {
+    refs.iter().map(ref_name).collect::<Vec<_>>().join(", ")
+}
+
+fn ref_name(reference: &semd_core::SymbolRef) -> String {
+    if reference.name.is_empty() {
+        format!("{}:{}", reference.path, reference.id.0)
+    } else {
+        reference.name.clone()
     }
 }
 
@@ -497,6 +562,16 @@ fn row_tag(d: &SymbolDelta, mono: bool) -> String {
             "[o]"
         } else {
             "○"
+        }
+    } else if d
+        .refactor
+        .iter()
+        .any(|hint| matches!(hint, RefactorHint::Inline { .. }))
+    {
+        if mono {
+            "[i]"
+        } else {
+            "⤵"
         }
     } else if !d.refactor.is_empty() {
         if mono {

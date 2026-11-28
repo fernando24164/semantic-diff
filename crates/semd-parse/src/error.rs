@@ -6,7 +6,7 @@
 pub enum ParseError {
     /// The pinned tree-sitter query failed to compile (caught by the query
     /// smoke test; unreachable in practice).
-    #[error("rust query failed to compile: {0}")]
+    #[error("tree-sitter query failed: {0}")]
     Query(String),
 
     /// The grammar could not be loaded into a parser.

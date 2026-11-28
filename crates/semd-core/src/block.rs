@@ -1,4 +1,4 @@
-//! Block moves and refactor hints (populated in M6; empty until then).
+//! Block moves and refactor hints.
 
 use crate::{symbol::LineSpan, RepoPath, SymbolId};
 
@@ -27,10 +27,13 @@ pub enum Side {
     New,
 }
 
-/// Reference to a symbol on one side of a file.
+/// Reference to a symbol on one side of a file. `name` is carried for
+/// human-readable annotations (JSON additive field, ADR-0004).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SymbolRef {
     pub path: RepoPath,
     pub side: Side,
     pub id: SymbolId,
+    #[serde(default)]
+    pub name: String,
 }
