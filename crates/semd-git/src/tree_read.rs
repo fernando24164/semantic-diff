@@ -52,6 +52,7 @@ impl super::Repo {
         // directory names out of git2's UTF-8 callback root and avoids
         // unbounded recursion on hostile trees.
         let mut listed: Vec<(Vec<u8>, BlobId, Option<git2::ObjectType>)> = Vec::new();
+        let path_prefix = path_prefix.map(|prefix| prefix.trim_end_matches('/'));
         let mut stack = vec![(commit.tree_id(), Vec::new())];
         while let Some((tree_id, root)) = stack.pop() {
             let tree = self.inner.find_tree(tree_id).map_err(GitError::from)?;
