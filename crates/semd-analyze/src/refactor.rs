@@ -433,7 +433,6 @@ fn collect_wrapper(works: &[FileWork], config: &AnalysisConfig, out: &mut Vec<Ca
             }
             // Existing new symbols whose name is called by the body.
             let mut wraps: Vec<SymbolRef> = Vec::new();
-            let mut seen_names: Vec<String> = Vec::new();
             for other in works.iter() {
                 let Some(new) = other.new.as_ref() else {
                     continue;
@@ -452,9 +451,6 @@ fn collect_wrapper(works: &[FileWork], config: &AnalysisConfig, out: &mut Vec<Ca
                     let Some(path) = other.new_path.as_ref() else {
                         continue;
                     };
-                    if !seen_names.contains(&sym.name) {
-                        seen_names.push(sym.name.clone());
-                    }
                     wraps.push(SymbolRef {
                         path: path.clone(),
                         side: Side::New,
@@ -463,12 +459,12 @@ fn collect_wrapper(works: &[FileWork], config: &AnalysisConfig, out: &mut Vec<Ca
                     });
                 }
             }
-            // Exactly one existing call target, and all parameters forwarded.
-            if seen_names.len() != 1 {
+            // One call target only: same-named symbols in other scopes are a
+            // tie we cannot resolve from the body, so skip rather than guess.
+            if wraps.len() != 1 {
                 continue;
             }
-            wraps.sort_by_key(|a| (a.path.0.clone(), a.id.0));
-            let Some(target) = wraps.first().cloned() else {
+            let Some(target) = wraps.into_iter().next() else {
                 continue;
             };
             if !params_forwarded(&added_sym.signature, &body_text) {

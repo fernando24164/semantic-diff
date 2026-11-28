@@ -728,6 +728,37 @@ fn min_confidence_keeps_reformatted_rows() {
 }
 
 #[test]
+fn wrapper_hint_skips_ambiguous_call_targets() {
+    let t = TestRepo::init();
+    t.write(
+        "lib.rs",
+        "struct A;\nimpl A { fn run(&self, x: u32) -> u32 { x + 1 } }\nstruct B;\nimpl B { fn run(&self, x: u32) -> u32 { x + 2 } }\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "lib.rs",
+        "struct A;\nimpl A { fn run(&self, x: u32) -> u32 { x + 1 } }\nstruct B;\nimpl B { fn run(&self, x: u32) -> u32 { x + 2 }\n    fn go(&self, x: u32) -> u32 {\n        self.run(x)\n    }\n}\n",
+    );
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json-compact"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let value: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    let symbols = value["files"][0]["symbols"].as_array().unwrap();
+    let go = symbols
+        .iter()
+        .find(|symbol| symbol["name"]["to"] == "go")
+        .expect("added go row");
+    assert_eq!(go["refactor"], serde_json::json!([]));
+}
+
+#[test]
 fn side_by_side_renders_two_columns() {
     let t = TestRepo::init();
     t.write(
