@@ -91,6 +91,20 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, opts: &RenderOptions) -> V
         ));
         return out;
     }
+    // Skips with no content to show: state the reason instead of empty headers.
+    if let AnalysisState::Skipped { reason } = &file.analysis {
+        if matches!(reason, SkipReason::NonUtf8Path | SkipReason::LfsPointer) {
+            let message = file
+                .warnings
+                .first()
+                .map_or("content not shown", |warning| warning.message.as_str());
+            out.push(truncate_to_width(
+                &format!("semd: {}", sanitize_text(message)),
+                width,
+            ));
+            return out;
+        }
+    }
 
     out.push(truncate_to_width(&format!("--- {a_side}"), width));
     out.push(truncate_to_width(&format!("+++ {b_side}"), width));

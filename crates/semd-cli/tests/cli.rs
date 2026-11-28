@@ -368,6 +368,67 @@ fn non_utf8_worktree_path_is_skipped_with_warning() {
     assert!(text.contains("caf\u{fffd}.rs"), "{text}");
     assert!(text.contains("non-UTF-8 path"), "{text}");
     assert!(!text.contains("<unknown>"), "{text}");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--raw", "--theme", "mono"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("caf\u{fffd}.rs"), "{text}");
+    assert!(text.contains("non-UTF-8 file name"), "{text}");
+    assert!(!text.contains("@@"), "{text}");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--stat", "--theme", "mono"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("(skipped: non-UTF-8 path)"), "{text}");
+}
+
+#[test]
+fn lfs_pointer_skip_is_reported_in_raw_and_stat() {
+    let t = TestRepo::init();
+    t.write(
+        "model.bin",
+        "version https://git-lfs/spec/v1\noid sha256:abc\n",
+    );
+    t.commit("base");
+    t.write(
+        "model.bin",
+        "version https://git-lfs/spec/v1\noid sha256:def\n",
+    );
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--raw", "--theme", "mono"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("git-lfs pointer"), "{text}");
+    assert!(!text.contains("oid sha256:def"), "{text}");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--stat", "--theme", "mono"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("(skipped: lfs pointer)"), "{text}");
 }
 
 #[cfg(unix)]
