@@ -1,0 +1,7 @@
+  semantic diff  7569039...7effbf2
+  1 file changed   +1 -1
+  files:   1 modified
+  symbols: 1 renamed
+
+  app.ts   modified
+  [r] make -> build   renamed  body unchanged

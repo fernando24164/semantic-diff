@@ -1,0 +1,28 @@
+  semantic diff  8d47717...dbcbedc
+  2 files changed   +60 -60
+  files:   2 modified
+  symbols: 20 body edits
+
+  src/a.rs   modified
+  [~] f0   body  +0 -6 · 0% similar
+  [~] f1   body  +0 -6 · 0% similar
+  [~] f2   body  +0 -6 · 0% similar
+  [~] f3   body  +0 -6 · 0% similar
+  [~] f4   body  +0 -6 · 0% similar
+  [~] f5   body  +0 -6 · 0% similar
+  [~] f6   body  +0 -6 · 0% similar
+  [~] f7   body  +0 -6 · 0% similar
+  [~] f8   body  +0 -6 · 0% similar
+  [~] f9   body  +0 -6 · 0% similar
+
+  src/b.rs   modified
+  [~] g0   body  +6 -0 · 0% similar
+  [~] g1   body  +6 -0 · 0% similar
+  [~] g2   body  +6 -0 · 0% similar
+  [~] g3   body  +6 -0 · 0% similar
+  [~] g4   body  +6 -0 · 0% similar
+  [~] g5   body  +6 -0 · 0% similar
+  [~] g6   body  +6 -0 · 0% similar
+  [~] g7   body  +6 -0 · 0% similar
+  [~] g8   body  +6 -0 · 0% similar
+  [~] g9   body  +6 -0 · 0% similar

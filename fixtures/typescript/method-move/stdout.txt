@@ -1,0 +1,11 @@
+  semantic diff  005f1a4...54bbc2c
+  2 files changed   +8 -8
+  files:   2 modified
+  symbols: 1 relocated · 2 body edits
+
+  models.ts   modified
+  [~] User   body  +1 -7 · 0% similar
+
+  storage.ts   modified
+  [~] Store   body  +7 -1 · 0% similar
+  [>] save   relocated  models.ts:2-6 -> storage.ts:2-6

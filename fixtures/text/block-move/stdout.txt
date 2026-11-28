@@ -1,0 +1,26 @@
+  semantic diff  7f94ec5...cba923e
+  1 file changed   +4 -4
+  files:   1 modified
+  symbols: no changes
+
+  notes.txt   modified
+  (analysis skipped: unsupported language)
+  ! no parser for this language; shown raw only
+  [>] 4 lines moved  notes.txt:2-5 -> notes.txt:10-13
+  @@ -1,8 +1,4 @@
+   Release notes
+  -step_one();
+  -step_two();
+  -step_three();
+  -step_four();
+   Footer line 1
+   Footer line 2
+   Footer line 3
+  @@ -11,3 +7,7 @@
+   Footer line 6
+   Footer line 7
+   Footer line 8
+  +step_one();
+  +step_two();
+  +step_three();
+  +step_four();

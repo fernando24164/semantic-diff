@@ -1,0 +1,26 @@
+{
+  "summary": { "block_moves": 1 },
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "block_moves": [
+        {
+          "from": { "path": "src/lib.rs", "span": { "start": 2, "end": 5 } },
+          "to": { "path": "src/lib.rs", "span": { "start": 7, "end": 10 } },
+          "lines": 4,
+          "confidence": 1.0
+        }
+      ],
+      "symbols": [
+        {
+          "name": { "from": "alpha", "to": "alpha" },
+          "body": { "added_lines": 0, "removed_lines": 4 }
+        },
+        {
+          "name": { "from": "beta", "to": "beta" },
+          "body": { "added_lines": 4, "removed_lines": 0 }
+        }
+      ]
+    }
+  ]
+}

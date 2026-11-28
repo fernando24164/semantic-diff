@@ -1,0 +1,25 @@
+{
+  "files": [
+    {
+      "symbols": [
+        {
+          "name": { "from": "login", "to": "login" },
+          "body": { "added_lines": 1, "removed_lines": 4 },
+          "refactor": []
+        },
+        {
+          "name": { "to": "setup" },
+          "refactor": [
+            {
+              "extract": {
+                "into": { "path": "src/lib.rs", "name": "setup" },
+                "from": [{ "path": "src/lib.rs", "name": "login" }],
+                "coverage": 1.0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

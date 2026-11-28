@@ -11,7 +11,9 @@ use rayon::prelude::*;
 use semd_core::{ChangeSet, FileStatus, Revision, Summary};
 
 use crate::{
+    blocks::detect_block_moves,
     files::{prepare, FileWork},
+    refactor::detect_refactor_hints,
     symbols::match_files,
 };
 
@@ -43,6 +45,8 @@ pub fn analyze(diff: RawDiff, config: &semd_core::AnalysisConfig) -> ChangeSet {
     enforce_total_symbol_budget(&mut works, config);
 
     match_files(&mut works, config);
+    detect_block_moves(&mut works, config);
+    detect_refactor_hints(&mut works, config);
 
     let mut files: Vec<semd_core::FileChange> = works.into_iter().map(|work| work.change).collect();
     files.sort_by_key(file_sort_key);

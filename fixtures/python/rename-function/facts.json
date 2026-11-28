@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "old": { "path": "app.py" },
+      "new": { "path": "app.py" },
+      "symbols": [
+        {
+          "name": { "from": "parse", "to": "decode" },
+          "location": { "from_path": "app.py", "to_path": "app.py" },
+          "body": null
+        }
+      ]
+    }
+  ]
+}

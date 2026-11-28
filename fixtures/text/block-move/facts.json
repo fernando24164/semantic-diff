@@ -1,0 +1,15 @@
+{
+  "summary": { "block_moves": 1 },
+  "files": [
+    {
+      "block_moves": [
+        {
+          "from": { "path": "notes.txt", "span": { "start": 2, "end": 5 } },
+          "to": { "path": "notes.txt", "span": { "start": 10, "end": 13 } },
+          "lines": 4,
+          "confidence": 1.0
+        }
+      ]
+    }
+  ]
+}

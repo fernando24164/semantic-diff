@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "old": { "path": "app.ts" },
+      "new": { "path": "app.ts" },
+      "symbols": [
+        {
+          "name": { "from": "parse", "to": "decode" },
+          "location": { "from_path": "app.ts", "to_path": "app.ts" },
+          "body": null
+        }
+      ]
+    }
+  ]
+}

@@ -575,7 +575,7 @@ Rust (M3) captures: `function_item`, `struct_item`, `enum_item`, `trait_item`, `
 `macro_definition`. Closures, local functions and macro bodies are **not** symbols in v1.
 
 Python (M6): `function_definition`, `class_definition`, decorated definitions. Qualified name
-is `Class.method` / `module.function`-style nesting.
+is `Class.method` / `Outer.Inner.method`; module prefixes are not added.
 
 TypeScript/JavaScript (M6): `function_declaration`, `class_declaration`, `method_definition`,
 `interface_declaration`, and `const f = (…) => …` (function-valued lexical declarations).
@@ -981,7 +981,7 @@ license check, and an entry here.
 | Dependency | Why | Alternatives considered | License |
 |---|---|---|---|
 | `git2` | Mature tree diffs + `find_similar` renames + ODB access; hides libgit2 | `gix` (pure Rust, more API churn), `git` CLI (parsing, slower) | MIT/Apache-2.0; libgit2 GPL-2.0 **with linking exception** |
-| `tree-sitter` + grammar crates | Incremental, error-tolerant parsing with per-language queries | `syn` (Rust only), `swc` (JS only), compiler/LSP (heavy) | MIT |
+| `tree-sitter` + `tree-sitter-{rust,python,typescript,javascript,go}` | Incremental, error-tolerant parsing with per-language queries | `syn` (Rust only), `swc` (JS only), compiler/LSP (heavy) | MIT |
 | `similar` | Line/word diff with hunk iteration | hand-rolled Myers diff | Apache-2.0 |
 | `clap` (derive) | Standard CLI, completions later | `bpaf`, `argh` | MIT/Apache-2.0 |
 | `serde` / `serde_json` | JSON contract | `simd-json` (overkill) | MIT/Apache-2.0 |

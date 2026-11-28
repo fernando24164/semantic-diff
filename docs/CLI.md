@@ -303,6 +303,8 @@ Notes:
   never a fabricated "pretty" number.
 - `evidence` is an array; unit variants serialize as strings (`"exact_body"`), parameterized ones
   as single-key objects (`{"fuzzy":{"similarity":0.91}}`).
+- `refactor[]` entries are `{"extract":{…}}`, `{"inline":{…}}`, or `{"wrapper":{…}}` with
+  `coverage`/`confidence`. Hints are advisory and always sit on the row they annotate.
 - Similarity/confidence floats are rounded to 3 decimals.
 - `warnings[]` entries: `{ "code": "...", "path": "...", "message": "..." }`; `path` nullable.
 - `--json` is pretty; `--json-compact` is a single line. Both are UTF-8 without BOM.

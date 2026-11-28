@@ -1,0 +1,7 @@
+  semantic diff  e4d3e5e...99cd25a
+  1 file changed   +1 -1
+  files:   1 modified
+  symbols: 1 renamed
+
+  app.js   modified
+  [r] parse -> decode   renamed  body unchanged

@@ -1,0 +1,7 @@
+  semantic diff  948ef02...12c13fc
+  1 file changed   +1 -1
+  files:   1 modified
+  symbols: 1 renamed
+
+  app.js   modified
+  [r] make -> build   renamed  body unchanged

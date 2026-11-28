@@ -1,0 +1,25 @@
+  semantic diff  35dc020...87fdc48
+  1 file changed   +4 -7
+  files:   1 modified
+  symbols: 1 body edit · 1 removed
+
+  src/lib.rs   modified
+  [~] login   body  +4 -1 · 0% similar
+  [-] setup   removed+refactor  inlined into login (100%)
+  @@ -1,12 +1,9 @@
+   fn login() {
+  +     validate();
+  +     issue();
+  +     persist();
+  +     audit();
+       done();
+  -}
+  -
+  -fn setup() {
+  -    validate();
+  -    issue();
+  -    persist();
+  -    audit();
+   }
+   
+   fn validate() {}

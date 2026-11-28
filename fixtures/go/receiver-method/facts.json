@@ -1,0 +1,18 @@
+{
+  "files": [
+    {
+      "symbols": [
+        {
+          "name": { "from": "Start", "to": "Start" },
+          "location": {
+            "from_path": "server.go",
+            "to_path": "server.go",
+            "from_span": { "start": 7, "end": 11 },
+            "to_span": { "start": 7, "end": 11 }
+          },
+          "body": { "added_lines": 1, "removed_lines": 1 }
+        }
+      ]
+    }
+  ]
+}

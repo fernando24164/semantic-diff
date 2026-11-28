@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "symbols": [
+        {
+          "name": { "from": "load", "to": "load" },
+          "location": {
+            "from_span": { "start": 1, "end": 5 },
+            "to_span": { "start": 1, "end": 5 }
+          },
+          "body": { "added_lines": 1, "removed_lines": 1 }
+        }
+      ]
+    }
+  ]
+}

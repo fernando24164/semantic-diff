@@ -13,7 +13,9 @@ pub struct CommitId(pub [u8; 20]);
 pub struct BlobId(pub [u8; 20]);
 
 /// Symbol id, unique within one (file, side) pair. Not meaningful across runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[serde(transparent)]
 pub struct SymbolId(pub u32);
 

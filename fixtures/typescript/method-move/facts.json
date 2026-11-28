@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "old": { "path": "models.ts" },
+      "symbols": [{ "name": { "from": "User", "to": "User" } }]
+    },
+    {
+      "old": { "path": "storage.ts" },
+      "symbols": [
+        { "name": { "from": "Store", "to": "Store" } },
+        {
+          "name": { "from": "save", "to": "save" },
+          "location": { "from_path": "models.ts", "to_path": "storage.ts" },
+          "body": null
+        }
+      ]
+    }
+  ]
+}

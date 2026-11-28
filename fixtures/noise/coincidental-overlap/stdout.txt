@@ -1,0 +1,18 @@
+  semantic diff  a47a444...48aade4
+  1 file changed   +3 -0
+  files:   1 modified
+  symbols: 1 body edit · 1 added
+
+  src/lib.rs   modified
+  [~] existing   body  +1 -0 · 67% similar
+  [+] beta   added  4 lines
+  @@ -7,6 +7,9 @@
+       three();
+       four();
+       five();
+  +}
+  +
+  +fn beta() {
+       six();
+       seven();
+   }

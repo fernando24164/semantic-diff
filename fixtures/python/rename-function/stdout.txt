@@ -1,0 +1,7 @@
+  semantic diff  0a1c7da...7e319e9
+  1 file changed   +1 -1
+  files:   1 modified
+  symbols: 1 renamed
+
+  app.py   modified
+  [r] parse -> decode   renamed  body unchanged

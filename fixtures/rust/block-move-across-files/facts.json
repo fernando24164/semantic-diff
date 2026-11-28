@@ -1,0 +1,20 @@
+{
+  "summary": { "block_moves": 1 },
+  "files": [
+    {
+      "old": { "path": "src/a.rs" },
+      "block_moves": []
+    },
+    {
+      "old": { "path": "src/b.rs" },
+      "block_moves": [
+        {
+          "from": { "path": "src/a.rs", "span": { "start": 2, "end": 5 } },
+          "to": { "path": "src/b.rs", "span": { "start": 3, "end": 6 } },
+          "lines": 4,
+          "confidence": 1.0
+        }
+      ]
+    }
+  ]
+}
