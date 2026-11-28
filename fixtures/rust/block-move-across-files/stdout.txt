@@ -2,6 +2,7 @@
   2 files changed   +4 -4
   files:   2 modified
   symbols: 2 body edits
+  block moves: 1
 
   src/a.rs   modified
   [~] alpha   body  +0 -4 · 0% similar

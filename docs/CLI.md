@@ -220,7 +220,8 @@ on it. Unknown fields must be ignored. Breaking changes bump `schema_version`.
     "files": { "added": 1, "deleted": 0, "modified": 3, "moved": 1, "renamed": 0 },
     "symbols": {
       "added": 2, "removed": 1, "renamed": 2, "relocated": 3,
-      "signature_changed": 1, "body_changed": 4, "reformatted": 1
+      "signature_changed": 1, "body_changed": 4, "reformatted": 1,
+      "reordered": 1
     },
     "lines_added": 212,
     "lines_removed": 67,

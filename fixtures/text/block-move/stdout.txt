@@ -2,6 +2,7 @@
   1 file changed   +4 -4
   files:   1 modified
   symbols: no changes
+  block moves: 1
 
   notes.txt   modified
   (analysis skipped: unsupported language)

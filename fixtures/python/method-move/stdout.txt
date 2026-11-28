@@ -2,6 +2,7 @@
   2 files changed   +6 -6
   files:   2 modified
   symbols: 1 relocated · 2 body edits
+  block moves: 1
 
   models.py   modified
   [~] User   body  +1 -5 · 0% similar
