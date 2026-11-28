@@ -1,11 +1,12 @@
-//! CLI surface for M1–M3 (`docs/CLI.md` §§1–3, §5 subset).
+//! CLI surface for M1–M5 (`docs/CLI.md` §§1–3, §5 subset).
 //!
 //! Implemented now: `semd [REVSPEC]`, `semd diff`, `--staged`,
 //! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
-//! `--context`, `--no-renames`, `--exit-code`, `semd symbols`
-//! (debug, unstable output). Deferred: `pr`, `compare`, `completions`
-//! (stubs that fail cleanly with exit 2), config-file flags (M9),
-//! `--jobs`, `--no-cache`, filters (M4/M5).
+//! `--context`, `--no-renames`, `--exit-code`, `--side-by-side`,
+//! `--sort`, `--only`, `--min-confidence`, `--expanded`, `--legend`,
+//! `semd symbols` (debug, unstable output). Deferred: `pr`, `compare`,
+//! `completions` (stubs that fail cleanly with exit 2), config-file flags
+//! (M9), `--jobs`, `--no-cache`.
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -87,7 +88,7 @@ pub struct DiffArgs {
     #[arg(long)]
     pub no_untracked: bool,
 
-    /// Select the renderer. Default: `raw` (becomes `semantic` in M5).
+    /// Select the renderer. Default: `semantic`.
     #[arg(long, value_enum)]
     pub mode: Option<ModeArg>,
     /// Shorthand for `--mode raw`.
@@ -102,6 +103,31 @@ pub struct DiffArgs {
     /// Compact single-line JSON (implies `--mode json`).
     #[arg(long)]
     pub json_compact: bool,
+
+    /// Two-column body/hunk view (semantic or raw mode).
+    #[arg(long)]
+    pub side_by_side: bool,
+    /// Do not collapse long symbol lists.
+    #[arg(long)]
+    pub expanded: bool,
+    /// Hide the symbol legend in the header.
+    #[arg(long)]
+    pub no_legend: bool,
+    /// Force the symbol legend even when stdout is not a TTY.
+    #[arg(long)]
+    pub legend: bool,
+
+    /// Comma list of delta kinds to show:
+    /// `added,removed,renamed,relocated,signature,body,blocks,refactors`.
+    #[arg(long)]
+    pub only: Option<String>,
+    /// Hide inferred rows below this confidence (added/removed are kept).
+    #[arg(long, default_value_t = 0.0)]
+    pub min_confidence: f32,
+
+    /// File grouping order.
+    #[arg(long, value_enum, default_value_t = SortArg::Status)]
+    pub sort: SortArg,
 
     /// Output palette.
     #[arg(long, value_enum)]
@@ -156,4 +182,10 @@ pub enum ColorArg {
     Auto,
     Always,
     Never,
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, ValueEnum)]
+pub enum SortArg {
+    Status,
+    Path,
 }
