@@ -1,0 +1,17 @@
+{
+  "files": [
+    {
+      "status": { "kind": "modified" },
+      "old": { "path": "src/lib.rs" },
+      "new": { "path": "src/lib.rs" },
+      "symbols": [
+        {
+          "name": { "from": "alpha", "to": "alpha" },
+          "order": { "from_index": 0, "to_index": 3 },
+          "reformatted": false,
+          "confidence": 1.0
+        }
+      ]
+    }
+  ]
+}

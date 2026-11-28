@@ -59,17 +59,21 @@ pub fn match_files(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
             for (r, k) in by_new.iter().enumerate() {
                 rank_new.insert(*k, r);
             }
+            // Only pairs outside one longest increasing run moved relative
+            // to the others; a move shifts every rank after it.
+            let ranks: Vec<usize> = by_old.iter().map(|k| rank_new[k]).collect();
+            let kept = lis_members(&ranks);
             for (r_old, k) in by_old.iter().enumerate() {
-                let r_new = rank_new[k];
-                if r_old != r_new {
-                    order_of.insert(
-                        (file, within[*k].old_idx, within[*k].new_idx),
-                        OrderChange {
-                            from_index: r_old as u32,
-                            to_index: r_new as u32,
-                        },
-                    );
+                if kept[r_old] {
+                    continue;
                 }
+                order_of.insert(
+                    (file, within[*k].old_idx, within[*k].new_idx),
+                    OrderChange {
+                        from_index: r_old as u32,
+                        to_index: ranks[r_old] as u32,
+                    },
+                );
             }
         }
     }
@@ -112,6 +116,32 @@ pub fn match_files(works: &mut [FileWork], config: &semd_core::AnalysisConfig) {
     for work in works.iter_mut() {
         sort_symbols(&mut work.change.symbols);
     }
+}
+
+/// Indices of one longest strictly increasing subsequence of `values`.
+/// Reorder rows are built from the complement, so moving one symbol does
+/// not mark every sibling whose rank shifted with it.
+fn lis_members(values: &[usize]) -> Vec<bool> {
+    let mut kept = vec![false; values.len()];
+    let mut tails: Vec<usize> = Vec::new();
+    let mut prev: Vec<Option<usize>> = vec![None; values.len()];
+    for (i, &value) in values.iter().enumerate() {
+        let pos = tails.partition_point(|&tail| values[tail] < value);
+        if pos > 0 {
+            prev[i] = Some(tails[pos - 1]);
+        }
+        if pos == tails.len() {
+            tails.push(i);
+        } else {
+            tails[pos] = i;
+        }
+    }
+    let mut current = tails.last().copied();
+    while let Some(i) = current {
+        kept[i] = true;
+        current = prev[i];
+    }
+    kept
 }
 
 /// A matched pair (within-file or cross-file).
@@ -1130,4 +1160,25 @@ fn sort_key(d: &SymbolDelta) -> (u32, u32, String) {
 /// Sort symbol rows by (new start, old start, name).
 fn sort_symbols(deltas: &mut [SymbolDelta]) {
     deltas.sort_by_key(sort_key);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lis_members;
+
+    #[test]
+    fn lis_keeps_every_sibling_but_the_moved_one() {
+        // Moving the first symbol to the end shifts every other rank.
+        assert_eq!(lis_members(&[3, 0, 1, 2]), vec![false, true, true, true]);
+        assert_eq!(lis_members(&[1, 2, 3, 0]), vec![true, true, true, false]);
+        assert_eq!(lis_members(&[0, 1, 2, 3]), vec![true; 4]);
+        assert!(lis_members(&[]).is_empty());
+        assert_eq!(
+            lis_members(&[3, 2, 1, 0])
+                .into_iter()
+                .filter(|kept| *kept)
+                .count(),
+            1
+        );
+    }
 }
