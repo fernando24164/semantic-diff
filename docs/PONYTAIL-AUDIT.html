@@ -25,185 +25,155 @@
 <body>
 
 <h1>semd repository audit</h1>
-<p class="meta">Generated 2026-11-22 · read-only review, no code changed · <code>cargo xtask ci</code> was green at audit time (fmt, clippy, unit + integration tests, 20 fixtures). Second pass: the 2026-11-21 audit, re-run after 11 commits.</p>
+<p class="meta">Generated 2026-11-28 · read-only review, no code changed · <code>cargo xtask ci</code> is green: fmt, clippy, 181 tests, 41 fixtures. Third pass, re-run after M5 (renderer polish) and M6 (block moves, refactor hints, four more languages).</p>
 
 <p><strong>What this repo does:</strong> <code>semd</code> is a command-line tool that reads a local git diff and explains it in human terms — which files were renamed, which functions moved or changed — using tree-sitter parsing and heuristic matching. It is a single-process developer tool: it reads the repository and prints to the terminal or JSON. It never writes to the repo, never talks to the network (the GitHub commands are stubs), and has no auth or money paths.</p>
 
-<p><strong>Load I assumed:</strong> one developer or coding agent running the CLI at a time on a local repo, repos ranging from tiny to monorepo-scale (tens of thousands of files, diffs touching hundreds of files, tens of megabytes of source). No servers, no concurrent processes, no shared state. Scale findings below are judged against big repos, because big repos are the stated target.</p>
+<p><strong>Load I assumed:</strong> one developer or coding agent running the CLI at a time on a local repo, repos ranging from tiny to monorepo-scale (tens of thousands of files, diffs touching hundreds of files, tens of megabytes of source). No servers, no concurrent processes, no shared state. Scale findings are judged against big repos, because big repos are the stated target.</p>
 
 <div class="fixed">
-  <strong>Fixed since the 2026-11-21 audit:</strong> the six findings reported last time are gone. File sizes are now checked from the object header before anything is read (<code>tree_diff.rs:219-234</code>) and skipped files are not read a second time (<code>app.rs:79-99</code>); <code>semd symbols</code> filters by <code>--path</code> during the walk and stops at a total-byte budget; <code>symbols | head</code> exits 0 instead of panicking (with a test); the fuzzy passes hoist their candidate list and stop at the 200-comparison cap; the per-symbol hunk scans only run when their result is used; and the total-byte budget branch now has a test. All six were re-verified in the current code.
+  <strong>Fixed since the 2026-11-22 audit:</strong> findings 1–12 are gone, verified in the current code. Loose hunks now keep every changed line that falls outside a symbol (<code>semantic.rs:594-622</code>); context lines no longer count as touching a symbol (<code>symbols.rs:1068-1087</code>); <code>semd symbols</code> streams JSON, filters extensions before reading blobs and applies the symbol caps (<code>app.rs:368-438</code>); non-UTF-8 paths become an explicit skip instead of a wrong result (<code>tree_diff.rs:235-253</code>, <code>tree_read.rs:88-98</code>); the semantic header recovers a warning path instead of <code>&lt;unknown&gt;</code> (<code>semantic.rs:244-248</code>); the dead <code>-q/-v</code>/<code>tracing</code> surface is deleted; <code>--stat</code> no longer draws a fake <code>+</code>; <code>--untracked</code>, the render stubs, the duplicate language list, the duplicate sketch constant and the duplicate dice helper are gone. Finding 14's default mismatch is also fixed: the binary now defaults to <code>semantic</code>. Findings 13 and 15 were not addressed and appear below as 10 and 11.
 </div>
 
 <h2>Must fix</h2>
 
 <div class="finding">
-  <div class="title must">1. Semantic mode hides the changed lines it cannot attribute to a symbol (<code>crates/semd-render/src/semantic.rs:372-395</code>)</div>
+  <div class="title must">1. A file name can inject terminal escape codes into the output (<code>crates/semd-render/src/semantic.rs:235-264,451-472</code>, <code>raw.rs:33-44,130-139</code>, <code>stat.rs:33-47</code>, <code>crates/semd-cli/src/app.rs:409-414</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> The semantic view prints a hunk (a block of changed and context lines) only when the hunk's line range touches <em>no</em> symbol span. Symbol rows show counts (<code>+1 -0</code>), never line text. So a hunk that reaches into a symbol is dropped whole, including its changed lines that lie outside every symbol.</li>
-    <li><strong>Problem:</strong> Verified while auditing: a 3-line <code>fn alpha</code> with <code>// note right after</code> added on line 4. <code>--raw</code> shows <code>+// note right after</code>; <code>--mode semantic</code> shows only <code>1 file changed +1 -0</code> and <code>[=] alpha reformatted</code> — the added line appears nowhere. With 21 added lines below the function, all 21 vanish the same way. <code>--json</code> still carries the hunk, so only the flagship renderer loses content, and the project rule says the raw diff is ground truth that semantic hints annotate, never replace.</li>
-    <li><strong>Fix:</strong> In <code>loose_hunks</code>, keep a hunk when any Added/Removed line in it falls outside every symbol span (old-side lines against <code>from_span</code>, new-side against <code>to_span</code>), instead of testing the whole hunk range. About 10 lines. Existing snapshots keep their output, because their changes sit inside the symbol.</li>
-    <li><strong>If we skip it:</strong> <code>--mode semantic</code>, the mode the docs call the default, silently drops real edits from the review.</li>
+    <li><strong>What this is:</strong> Repository paths are printed into the terminal as-is. A git path may contain any byte except NUL and <code>/</code>, including control bytes such as ESC (the byte that starts an ANSI escape sequence — the codes a terminal reads as color or cursor commands).</li>
+    <li><strong>Problem:</strong> Verified while auditing with a tracked file named <code>evil\e[31mred.rs</code>. <code>semd --raw --color always</code> writes the raw ESC byte to stdout; <code>semd symbols</code> writes it even with color off, because that command writes to stdout directly and skips the ANSI-stripping stream. A cloned repository can therefore recolor or clear the screen, fake output, or use an OSC sequence to touch the clipboard when a reviewer runs the tool. A newline in a name is worse: it splits one header into several lines, so <code>--raw</code> can be made to print fake diff headers.</li>
+    <li><strong>Fix:</strong> Run every path and warning message through <code>layout::sanitize_text</code> before styling (it already turns control characters into visible <code>\x1b</code>/<code>\x0a</code> text). Apply it to raw sides and rename lines, semantic/stat headers, block-move paths, refactor paths, and the <code>semd symbols</code> human listing. JSON is already safe because serde escapes control characters.</li>
+    <li><strong>If we skip it:</strong> Reviewing an untrusted clone can execute terminal escape sequences on the reviewer's machine.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title must">2. Context lines make untouched symbols claim "reformatted" (<code>crates/semd-analyze/src/symbols.rs:988-992</code>, <code>:1069-1087</code>)</div>
+  <div class="title must">2. <code>--raw</code> and <code>--stat</code> hide the non-UTF-8 skip reason (<code>crates/semd-render/src/raw.rs:47-93</code>, <code>crates/semd-render/src/stat.rs:30-59</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> A symbol is marked <code>reformatted</code> when the raw diff "touches" its line span. <code>touched_old</code>/<code>touched_new</code> count <em>every</em> line of every hunk, including the context lines git prints for orientation.</li>
-    <li><strong>Problem:</strong> Verified while auditing: adding a comment right after <code>fn alpha</code> reports <code>[=] alpha reformatted</code> and <code>"reformatted": true</code> in JSON, although <code>alpha</code>'s tokens never changed — the edit is on line 4 and the span ends at line 3; only context lines fall inside. Any edit within <code>--context</code> lines of a function marks that function reformatted: with 10 blank lines in between, a comment 11 lines below the function still reports it.</li>
-    <li><strong>Fix:</strong> Count only lines whose kind is not <code>Context</code> in <code>touched_old</code>/<code>touched_new</code> — 4 lines. The <code>formatting-only</code> fixture still passes, because its edits are inside the span.</li>
-    <li><strong>If we skip it:</strong> The header reports "N reformatted" for edits that never touched those symbols, so reviewers chase changes that are not there.</li>
-  </ul>
-</div>
-
-<div class="finding">
-  <div class="title must">3. <code>semd symbols</code> holds about 166× the bytes it reads (<code>crates/semd-cli/src/app.rs:301-344</code>, <code>crates/semd-git/src/tree_read.rs:48-154</code>)</div>
-  <ul>
-    <li><strong>What this is:</strong> The command builds the whole output as a <code>serde_json::Value</code> tree (one entry per file, every fingerprint as an array of numbers) and then pretty-prints it into one <code>String</code>. It also reads every blob in the tree before it checks the file's extension, and applies no symbol-count cap — only the byte budget.</li>
-    <li><strong>Problem:</strong> Measured while auditing on a generated repo: 1&nbsp;MB of source → 175&nbsp;MB RSS; 4&nbsp;MB → 670&nbsp;MB; 16&nbsp;MB → 2.65&nbsp;GB RSS, a 464&nbsp;MB JSON file, 36&nbsp;seconds. The read budget is 64&nbsp;MB, and the curve is linear, so the same input predicts roughly 10&nbsp;GB of RSS and a couple of minutes — an out-of-memory crash on an ordinary laptop, on a repository people would actually inspect with this command.</li>
-    <li><strong>Fix:</strong> Stream the JSON straight to locked stdout (<code>serde_json::to_writer_pretty</code> over a borrowed struct) instead of building a Value tree plus a String, print the human listing as it goes, skip non-matching extensions during the tree walk before reading bytes, and apply <code>max_symbols_per_file</code>/<code>max_total_symbols</code> here the way the diff path does.</li>
-    <li><strong>If we skip it:</strong> The documented debug command dies on repos of ordinary size, and the memory cap that was added last time does not actually bound memory.</li>
-  </ul>
-</div>
-
-<div class="finding">
-  <div class="title must">4. Non-UTF-8 file names are mangled or dropped, silently (<code>crates/semd-cli/src/app.rs:86-91</code>, <code>:248-256</code>, <code>crates/semd-git/src/tree_read.rs:55-58</code>)</div>
-  <ul>
-    <li><strong>What this is:</strong> A repo path that is not valid UTF-8 is lossy-decoded into a <code>String</code>. The worktree analysis read then opens the mangled name, which cannot exist. The tree walk uses <code>entry.name()</code>, which returns <code>None</code> for such names, so the file is never listed at all.</li>
-    <li><strong>Problem:</strong> Verified while auditing with a tracked file named <code>café.rs</code> (Latin-1 bytes): the worktree read fails, the new side is never parsed, and the output claims <code>[-] a removed</code> for a symbol that still exists — with <code>analysis: "analyzed"</code> and <code>warnings: []</code>, so nothing signals that the answer is wrong. The same file is missing from <code>semd symbols --json</code> while <code>git ls-tree</code> lists it. <code>RepoPath</code>'s own doc comment says such paths are "reported with a warning"; no warning exists anywhere.</li>
-    <li><strong>Fix:</strong> Detect the lossy conversion where the path is built (<code>path_to_repo</code>) and mark the file <code>Skipped</code> with an explicit reason instead of analyzing a path that cannot be opened; in <code>read_tree</code>, use <code>entry.name_bytes()</code> and report the file as skipped rather than omitting it.</li>
-    <li><strong>If we skip it:</strong> Silent wrong results and silent omission, both of which the project's "no silent skipping" rule exists to prevent.</li>
+    <li><strong>What this is:</strong> A file whose path cannot be represented as UTF-8 is now skipped correctly, with a <code>NonUtf8Path</code> reason and a warning (ADR-0006). Only the semantic renderer shows that reason. Raw handles Binary, Submodule, Failed and TooLarge explicitly, but has no branch for <code>NonUtf8Path</code>; stat always prints <code>path | 0</code>.</li>
+    <li><strong>Problem:</strong> Verified while auditing with a tracked file named <code>café.rs</code> (Latin-1 bytes) changed in the worktree. <code>--raw</code> printed only the three header lines (<code>diff --git</code>, <code>---</code>, <code>+++</code>) and nothing else; <code>--stat</code> printed <code>café.rs | 0</code> under "0 insertions(+), 0 deletions(-)". Exit code 0, no warning on screen. The file looks unchanged. The same run in semantic mode says "analysis skipped: non-UTF-8 path", and JSON carries the warning.</li>
+    <li><strong>Fix:</strong> Add a branch beside the Binary/Submodule/TooLarge branches in <code>raw_file_lines</code> that prints the file's warning message (about six lines). In stat, append <code>(skipped: non-UTF-8 path)</code> to the zero row. The LFS-pointer skip deserves the same treatment, because its diff currently shows only pointer text.</li>
+    <li><strong>If we skip it:</strong> The "raw diff is ground truth" rule breaks: the ground-truth renderer silently drops a changed file.</li>
   </ul>
 </div>
 
 <h2>Should fix</h2>
 
 <div class="finding">
-  <div class="title should">5. Semantic header prints <code>&lt;unknown&gt;</code> where every other renderer shows the path (<code>crates/semd-render/src/semantic.rs:146</code>)</div>
+  <div class="title should">3. <code>--min-confidence</code> and <code>--only</code> drop reformatted and reordered rows (<code>crates/semd-render/src/filter.rs:84-95,100-110</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> When a file has no old/new ref — a failed read, or any submodule change — the semantic header falls back to <code>&lt;unknown&gt;</code>. <code>raw.rs:107-110</code> and <code>stat.rs:42-47</code> recover the real path from the file's warnings.</li>
-    <li><strong>Problem:</strong> Verified while auditing: <code>chmod 000</code> on a tracked file makes <code>--mode semantic</code> print <code>&lt;unknown&gt;   modified</code> while <code>--raw</code> on the same input prints <code>diff --git a/secret.rs b/secret.rs</code>. One rule applied two ways; for submodules, which are common in monorepos, it happens on every run.</li>
-    <li><strong>Fix:</strong> Reuse the warning-path fallback the other two renderers already have — 4 lines, already written in <code>raw.rs</code>.</li>
-    <li><strong>If we skip it:</strong> The flagship output mode names the wrong file on a common change type.</li>
+    <li><strong>What this is:</strong> <code>DeltaKinds::keeps</code> recognizes added, removed, renamed, relocated, signature, body and refactor. It does not recognize <code>reformatted</code> or <code>order</code>. <code>apply</code> therefore discards those rows whenever any filter is active, even if their confidence is 1.0.</li>
+    <li><strong>Problem:</strong> Verified while auditing: reindent one line inside <code>fn alpha</code> and the default output says <code>1 reformatted</code>. With <code>--min-confidence 0.5</code> the <code>[=] alpha</code> row disappears and the loose hunk takes its place; <code>--only body</code> does the same. The row's confidence is 1.0, and CLI.md:65 says the flag hides only rows <em>below</em> the threshold. The same happens to a reordered-only symbol.</li>
+    <li><strong>Fix:</strong> Add <code>reformatted</code> and <code>reordered</code> to <code>DeltaKinds</code> (and to the <code>--only</code> list in CLI.md), or exempt both from the confidence check. Add a test with a reformat-only change, which no test covers today.</li>
+    <li><strong>If we skip it:</strong> A documented filter hides correct rows while the header still counts them.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title should">6. <code>-q</code> and <code>-v</code> do nothing; two dependencies are dead (<code>crates/semd-cli/src/logging.rs:1-21</code>, <code>crates/semd-cli/src/args.rs:136-141</code>, <code>docs/CLI.md:91-92</code>)</div>
+  <div class="title should">4. Moving one function reports every sibling as reordered (<code>crates/semd-analyze/src/symbols.rs:34-75</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> <code>logging::init</code> builds a <code>tracing</code> subscriber from <code>-q/-v</code>, but a full-tree grep finds <em>zero</em> tracing events anywhere in the codebase. Nothing is ever logged.</li>
-    <li><strong>Problem:</strong> Verified while auditing: <code>semd -vv --json</code> is byte-identical to <code>semd --json</code> and both write 0 bytes to stderr, yet CLI.md promises "diagnostics to stderr" and "<code>-q</code> suppresses warnings on stderr". Warnings only ever appear inside the output itself.</li>
-    <li><strong>Fix:</strong> Delete <code>logging.rs</code>, the two flags and the two dependencies (and their CLI.md rows), or emit the three warnings that already exist (budget exceeded, file skipped, parse failed) as real events. Deleting is smaller.</li>
-    <li><strong>If we skip it:</strong> Dead flags keep promising diagnostics nobody can get, and every build pays for two unused crates.</li>
+    <li><strong>What this is:</strong> Each matched pair gets a rank among matched pairs by old line and by new line, and any rank difference becomes an <code>OrderChange</code>. A move shifts the rank of every pair between the old and new position.</li>
+    <li><strong>Problem:</strong> Verified while auditing with four one-line functions <code>a,b,c,d</code>, then <code>b,c,d,a</code>. The output lists <code>[o] b reordered</code>, <code>[o] c reordered</code>, <code>[o] d reordered</code> and <code>[o] a reordered</code>. Only <code>a</code> moved; the other three kept their relative order. The same happens to every method when a class moves, because methods are matched pairs too.</li>
+    <li><strong>Fix:</strong> Report the minimal moved set: keep the longest increasing subsequence of new ranks in old order (a standard O(n log n) step), and mark only the pairs outside it. Add a fixture — no reorder fixture exists.</li>
+    <li><strong>If we skip it:</strong> One ordinary move produces n false rows and buries the real one.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title should">7. <code>--stat</code> draws a <code>+</code> for deletion-only files (<code>crates/semd-render/src/stat.rs:85</code>)</div>
+  <div class="title should">5. The header and summary leave out block moves and reordered rows (<code>crates/semd-render/src/semantic.rs:90-108</code>, <code>crates/semd-core/src/changeset.rs:38-47,80-104</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> The mini histogram forces at least one <code>+</code> with <code>.max(1)</code>, even when there are zero insertions.</li>
-    <li><strong>Problem:</strong> Verified while auditing: deleting one file prints <code>gone.txt | 0 +0, -1 +</code> — one fake <code>+</code> sitting next to the <code>+0</code> that contradicts it. No test covers the histogram.</li>
-    <li><strong>Fix:</strong> <code>let plus = if added == 0 { 0 } else { (...).max(1) };</code> plus a one-case snapshot test.</li>
-    <li><strong>If we skip it:</strong> A small wrong number in a summary view; nobody's data breaks, but it undermines trust in the output.</li>
+    <li><strong>What this is:</strong> <code>Summary</code> counts <code>block_moves</code> but <code>SymbolCounts</code> has no reordered field. The semantic header's count list uses neither <code>block_moves</code> nor <code>order</code>.</li>
+    <li><strong>Problem:</strong> Verified while auditing: the <code>text/block-move</code> fixture prints <code>symbols: no changes</code> in the header and <code>[>] 4 lines moved</code> in the body. A pure function move prints four reordered rows under the same "no changes" headline. The headline is the part people skim.</li>
+    <li><strong>Fix:</strong> Add the existing <code>Summary.block_moves</code> to the header counts, and add a <code>reordered</code> counter to <code>SymbolCounts</code> (additive JSON change) plus the header. At minimum, show block moves.</li>
+    <li><strong>If we skip it:</strong> The headline contradicts the body on the two change kinds M6 added.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title should">8. The <code>--untracked</code> flag is accepted and never read (<code>crates/semd-cli/src/args.rs:86-88</code>)</div>
+  <div class="title should">6. Wrapper hints can name the wrong call target (<code>crates/semd-analyze/src/refactor.rs:434-472</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> Only <code>no_untracked</code> is ever used (<code>app.rs:62</code>). <code>--untracked</code> exists only to conflict with it.</li>
-    <li><strong>Problem:</strong> Verified while auditing: with an untracked file present, <code>semd --untracked --json-compact</code> and <code>semd --json-compact</code> produce byte-identical output. The help text presents it as a switch that does something.</li>
-    <li><strong>Fix:</strong> Delete the field and its <code>conflicts_with</code> (and the CLI.md row); keep <code>--no-untracked</code>, which is the one that works.</li>
-    <li><strong>If we skip it:</strong> A harmless but confusing dead option in the documented CLI surface.</li>
+    <li><strong>What this is:</strong> Wrapper detection collects every existing symbol whose bare name appears as a call, deduplicates by name, and picks the first sorted by path and id.</li>
+    <li><strong>Problem:</strong> Verified while auditing: two types each define <code>run</code> (<code>A::run</code> and <code>B::run</code>); a new method <code>B::go</code> calls <code>self.run(x)</code>. The hint says <code>wraps A::run</code> (id 1) because name-only matching cannot see the receiver, and A happens to sort first.</li>
+    <li><strong>Fix:</strong> After collecting candidates, require exactly one symbol (<code>wraps.len() == 1</code>) instead of one distinct name; skip when two same-named targets exist, the way block-move matching skips ties. About three lines.</li>
+    <li><strong>If we skip it:</strong> An advisory row sends a reviewer to code the wrapper does not call.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title should">9. Dead stubs: unreachable error variant, unread field, comment-only modules (<code>crates/semd-render/src/lib.rs:17-18,44,51</code>, <code>crates/semd-cli/src/app.rs:146</code>, <code>crates/semd-render/src/side_by_side.rs</code>, <code>word_diff.rs</code>)</div>
+  <div class="title should">7. CLI.md still documents flags and variables that do not exist (<code>docs/CLI.md:68,85-89,184-188,374-378</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> Nothing in the tree can produce <code>RenderError::SideBySideNotImplemented</code>; <code>side_by_side.rs</code> and <code>word_diff.rs</code> are comment-only stub files; <code>RenderOptions.context</code> is written in <code>app.rs:135</code> and never read anywhere.</li>
-    <li><strong>Problem:</strong> Dead code that must still be read, tested and kept compiling; the unreachable match arm in <code>app.rs:146</code> points at a code path that does not exist.</li>
-    <li><strong>Fix:</strong> Delete the variant, the arm, the two stub modules and the unread field. M5 re-adds them when it implements side-by-side.</li>
-    <li><strong>If we skip it:</strong> ~15 lines of permanent noise that misleads the next reader.</li>
+    <li><strong>What this is:</strong> The reference lists <code>--no-symbols</code>, <code>--config</code>, <code>--no-config</code>, <code>--cache-dir</code>, <code>--no-cache</code> and <code>--jobs</code>, plus <code>SEMD_CONFIG</code>, <code>SEMD_CACHE_DIR</code>, <code>SEMD_THEME</code> and <code>RUST_LOG</code>. The last one points at <code>tracing</code>, which was deleted. The stat example also shows file/symbol breakdown lines that the stat renderer never prints.</li>
+    <li><strong>Problem:</strong> Verified while auditing: each flag exits 2 with "unexpected argument"; <code>semd --stat</code> prints one total line and one row per file, nothing more. Agents read this file and write commands that fail.</li>
+    <li><strong>Fix:</strong> Mark the future flags and variables "M9+" (or delete them from the current surface) and replace the stat example with real output. This is the unfixed remainder of the previous finding 14.</li>
+    <li><strong>If we skip it:</strong> The reference document contradicts the binary on its documented interface.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title should">10. The language list lives in two places, and the symbols output hardcodes "rust" (<code>crates/semd-parse/src/registry.rs:22-52</code>, <code>crates/semd-cli/src/app.rs:329</code>)</div>
+  <div class="title should">8. CRLF files show a visible <code>\x0d</code> at the end of every line (<code>crates/semd-render/src/layout.rs:22-36</code>, <code>crates/semd-git/src/blob.rs:46-52</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> <code>Language::Rust.extensions()</code> returns <code>["rs"]</code> but nothing calls it — <code>detect_language</code> hardcodes <code>"rs"</code> in its own match. <code>Language::grammar()</code> is never called at all. <code>run_symbols</code> always writes <code>"language": "rust"</code>.</li>
-    <li><strong>Problem:</strong> Concrete case waiting to happen: M6 adds <code>"py"</code> to <code>extensions()</code> (the documented process) but <code>detect_language</code> still returns <code>None</code> for <code>.py</code>, so Python files are skipped as "unsupported" for no visible reason — the two lists diverge silently.</li>
-    <li><strong>Fix:</strong> Make <code>detect_language</code> iterate over <code>Language::Rust.extensions()</code>; delete <code>grammar()</code> until something prints it; take the language from the detected <code>Language</code> in <code>run_symbols</code> instead of the literal.</li>
-    <li><strong>If we skip it:</strong> The second language lands half-wired and files are skipped for a reason nobody can see.</li>
+    <li><strong>What this is:</strong> Hunk text keeps the carriage return from a CRLF file, and <code>sanitize_text</code> escapes every control character. So every line ending in CRLF renders a trailing <code>\x0d</code>.</li>
+    <li><strong>Problem:</strong> Verified while auditing on a CRLF Rust file: <code>--raw</code> printed <code> fn a() {\x0d</code>, <code>+    let x = 2;\x0d</code>, <code>}\x0d</code>. Git itself does not show this. Windows checkouts are common, so the whole diff becomes noisy.</li>
+    <li><strong>Fix:</strong> Strip one trailing <code>\r</code> before escaping (a single line at the top of <code>sanitize_text</code>), and add a CRLF snapshot.</li>
+    <li><strong>If we skip it:</strong> Every line in a CRLF repository looks corrupted and is harder to copy.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title should">11. The sketch-token constant is defined twice, and its comment points at a field that does not exist (<code>crates/semd-core/src/fingerprint.rs:11</code>, <code>crates/semd-parse/src/lib.rs:40-42</code>)</div>
+  <div class="title should">9. Rename classification exists twice (<code>crates/semd-git/src/tree_diff.rs:557-597</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> <code>MIN_SKETCH_TOKENS_DEFAULT</code> in semd-core is referenced nowhere. semd-parse defines its own <code>MIN_SKETCH_TOKENS = 20</code> with a comment saying it mirrors <code>AnalysisConfig::min_sketch_tokens</code> — that config field has never existed.</li>
-    <li><strong>Problem:</strong> Concrete case: someone raises the core constant expecting sketches to change, and nothing happens — the parse crate keeps using 20. The comment then sends the next reader hunting for a configuration knob that was never built.</li>
-    <li><strong>Fix:</strong> Delete the core constant, let parse own the single value, and correct the comment to say the threshold is fixed in parse.</li>
-    <li><strong>If we skip it:</strong> A split-brain constant plus a comment that wastes the next reader's time.</li>
-  </ul>
-</div>
-
-<div class="finding">
-  <div class="title should">12. The same dice formula exists twice with different argument orders (<code>crates/semd-git/src/tree_diff.rs:614-619</code>, <code>crates/semd-analyze/src/similarity.rs:35-40</code>)</div>
-  <ul>
-    <li><strong>What this is:</strong> Two near-identical 5-line helpers: one takes the doubled numerator, the other takes numerator and total. Each has its own rounding and zero handling.</li>
-    <li><strong>Problem:</strong> They must change together (rounding to 3 decimals is a JSON-contract rule) but live in different crates; a divergence makes file-similarity percentages and symbol-similarity percentages round differently.</li>
-    <li><strong>Fix:</strong> Keep one <code>dice</code> in semd-core (both crates already depend on it) and delete the other.</li>
-    <li><strong>If we skip it:</strong> Two copies of a one-line rule, drifting apart someday.</li>
+    <li><strong>What this is:</strong> <code>rename_kind_of</code> (on <code>&amp;Path</code>) and <code>classify_rename</code> (on <code>&amp;str</code>) implement the same rule: same basename and same directory means renamed, and so on. The Path version was added for the non-UTF-8 fix.</li>
+    <li><strong>Problem:</strong> The two copies must change together. They already use different path representations, so an edge case (trailing separator, backslash on Windows) can classify the same pair differently in the commit path and the worktree path.</li>
+    <li><strong>Fix:</strong> Make <code>classify_rename</code> take <code>&amp;Path</code> and call it from both sites; delete <code>rename_kind_of</code>'s body (about 15 lines).</li>
+    <li><strong>If we skip it:</strong> A file move can get a different status depending on which diff path produced it.</li>
   </ul>
 </div>
 
 <h2>Nice to have</h2>
 
 <div class="finding">
-  <div class="title nice">13. <code>--path src/</code> with a trailing slash matches nothing and exits 0 (<code>crates/semd-git/src/tree_read.rs:61-67</code>)</div>
+  <div class="title nice">10. <code>semd symbols --path src/</code> matches nothing and exits 0 (<code>crates/semd-git/src/tree_read.rs:67-75</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> The prefix filter accepts a path only when it equals the prefix or the remainder starts with <code>/</code>.</li>
-    <li><strong>Problem:</strong> Verified while auditing: <code>semd symbols --path src/</code> prints nothing and exits 0 on a repo where <code>src/lib.rs</code> exists, while <code>--path src</code> finds it. Git pathspec rules (which the diff command uses) would match both, so the two commands disagree about what a path means.</li>
-    <li><strong>Fix:</strong> Strip a trailing <code>/</code> from the prefix before matching — one line — or reject a trailing slash with an error.</li>
-    <li><strong>If we skip it:</strong> A silently empty result, exactly the class of "silent skip" the project forbids elsewhere.</li>
+    <li><strong>What this is:</strong> The prefix filter accepts a path only when it equals the prefix or the remainder starts with <code>/</code>. A prefix that already ends with <code>/</code> can never satisfy the second test.</li>
+    <li><strong>Problem:</strong> Verified while auditing: <code>semd symbols --path src/</code> prints nothing and exits 0 on a repo where <code>src/lib.rs</code> exists; <code>--path src</code> finds it. The diff command uses git pathspec rules, where both match, so the two commands disagree.</li>
+    <li><strong>Fix:</strong> Strip a trailing <code>/</code> from the prefix before matching (one line), or reject it with an error.</li>
+    <li><strong>If we skip it:</strong> A documented command silently returns an empty result, the same "silent skip" class the project forbids elsewhere.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title nice">14. CLI.md says the default mode is <code>semantic</code>; the code defaults to <code>raw</code> (<code>docs/CLI.md:51</code>, <code>crates/semd-cli/src/app.rs:227</code>)</div>
+  <div class="title nice">11. The top-level <code>warnings</code> array is always empty, while the budget warning repeats on every later file (<code>crates/semd-analyze/src/pipeline.rs:61,102-112</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> CLI.md §3 lists the default renderer as <code>semantic</code>, §6.1 is headed "Semantic (default)", and the examples describe <code>semd</code> as "like git diff, but semantic". <code>resolve_mode</code> falls back to <code>ModeArg::Raw</code>.</li>
-    <li><strong>Problem:</strong> Concrete case: a user who read the docs runs <code>semd</code> and gets a unified raw diff. <code>args.rs</code> says raw is intentional "until M5", so the code is right and the reference document is written for the finished product — including a dozen flags (<code>--side-by-side</code>, <code>--legend</code>, <code>--config</code>, <code>--jobs</code>, <code>--only</code>) that do not exist yet and are not marked as future.</li>
-    <li><strong>Fix:</strong> Mark the not-yet-implemented flags and the future default as "M5+" in CLI.md, so the contract and the binary agree today.</li>
-    <li><strong>If we skip it:</strong> The reference document contradicts the tool on the very first line of output.</li>
+    <li><strong>What this is:</strong> <code>ChangeSet.warnings</code> is written as <code>Vec::new()</code> and nothing fills it; the semantic renderer already reads it. Once the total symbol budget is spent, every later file gets its own copy of the same long warning.</li>
+    <li><strong>Problem:</strong> Concrete case: on a diff that exceeds 200,000 symbols, file 41 and every file after it each print <code>! total symbol budget (200000 symbols) exceeded; symbol table truncated</code> in semantic mode and the same object in JSON. The top-level <code>warnings</code> stays <code>[]</code>.</li>
+    <li><strong>Fix:</strong> Put one entry in <code>cs.warnings</code> when the budget first overflows, and shorten the per-file note to "symbol table truncated (total budget)".</li>
+    <li><strong>If we skip it:</strong> Big diffs drown in one repeated sentence and a contract field stays permanently empty.</li>
   </ul>
 </div>
 
 <div class="finding">
-  <div class="title nice">15. The top-level <code>warnings</code> array is always empty, while the budget warning repeats on every later file (<code>crates/semd-analyze/src/pipeline.rs:57</code>, <code>:78-110</code>)</div>
+  <div class="title nice">12. <code>Chunk.lines</code> is never read outside a test (<code>crates/semd-analyze/src/chunks.rs:25-27,106</code>)</div>
   <ul>
-    <li><strong>What this is:</strong> <code>ChangeSet.warnings</code> is written as <code>Vec::new()</code> and no renderer reads it. Meanwhile, once the total symbol budget is spent, every later file that has symbols is truncated to zero and gets its own copy of the same long warning.</li>
-    <li><strong>Problem:</strong> Concrete case: a 500-file diff where the budget runs out at file 10 prints roughly 490 identical <code>! total symbol budget (200000 symbols) exceeded; symbol table truncated</code> lines in semantic mode and 490 identical objects in JSON — noise that buries the per-file warnings that matter.</li>
-    <li><strong>Fix:</strong> Put one entry in the (currently dead) top-level <code>warnings</code> naming where the budget ran out, and shorten the per-file note to "symbol table truncated (total budget)".</li>
-    <li><strong>If we skip it:</strong> Big diffs drown in one repeated sentence, and a contract field stays permanently empty.</li>
+    <li><strong>What this is:</strong> Each chunk stores both <code>non_empty</code> and total <code>lines</code>. Production code uses only <code>non_empty</code>; the only reader of <code>lines</code> is an assertion in the unit test.</li>
+    <li><strong>Problem:</strong> Dead state that every future chunk reader has to understand and keep correct.</li>
+    <li><strong>Fix:</strong> Delete the field and assert on <code>end - start + 1</code> in the test.</li>
+    <li><strong>If we skip it:</strong> Three lines of permanent noise in a hot path struct.</li>
   </ul>
 </div>
 
 <div class="verdict">
-  <strong>Verdict:</strong> Healthy core — CI green, no security surface (read-only, no network, no shell-outs, no <code>unwrap</code> outside tests and the test harness), and all six findings from the last audit were fixed in 11 commits. Fix the flagship renderer first: it drops real diff lines (1) and invents "reformatted" claims (2). Then bound <code>semd symbols</code> (3) and stop it lying about non-UTF-8 names (4) before anyone points this at a monorepo.
+  <strong>Verdict:</strong> Healthy core — CI is green, no network, no shell-outs, no <code>unwrap</code> outside tests, and the previous twelve findings are fixed. The new M5/M6 surface needs cleanup. Fix the terminal escape injection (1) and the silent non-UTF-8 skip in raw output (2) first. Then wire the two M6 row kinds through filters and the header (3, 5) and stop one move from marking every sibling (4).
 </div>
 
 <div class="lean">
-  <strong>Lean: −55 lines, −2 dependencies possible.</strong> (Dead stubs and flags ≈ 40 lines, duplicate constants/helpers ≈ 15 lines; <code>tracing</code> + <code>tracing-subscriber</code> can go once finding 6 is decided.) No dependencies need to be added for any fix above.
+  <strong>Lean: −18 lines, −0 dependencies possible.</strong> (Duplicate rename classifier ≈ 15 lines, <code>Chunk.lines</code> ≈ 3 lines.) The missing CLI flags need documentation edits, not code. No dependency needs to be added for any fix above.
 </div>
 
 <div class="notchecked">
-  <strong>Not checked:</strong> <code>docs/ARCHITECTURE.md</code> and <code>docs/ROADMAP.md</code> in full (only the §11 input caps and the §6.5 matching rules were verified against code); <code>fixtures/</code> contents (but all 20 pass); the tree-sitter query <code>queries/rust.scm</code> line by line (its smoke tests pass); field-by-field conformance of JSON output against <code>docs/CLI.md</code> §6; <code>semd-testkit</code> internals (<code>repo.rs</code>, <code>ansi.rs</code>); the rest of <code>xtask</code> beyond its entry point (its <code>ci</code> task passes); performance beyond the three measurements quoted above (no benches exist yet — M8); the 64&nbsp;MB <code>symbols</code> case in finding 3, which is extrapolated from measured points at 1, 4 and 16&nbsp;MB rather than run; CRLF/Unicode edge cases beyond existing snapshots (one non-UTF-8 file-name case was tested — finding 4); <code>semd-github</code> beyond confirming it is an empty stub; the M5/M7/M9 stubs (<code>pr</code>, <code>compare</code>, <code>completions</code>, side-by-side), which are empty by design.
+  <strong>Not checked:</strong> <code>docs/ARCHITECTURE.md</code> and <code>docs/ROADMAP.md</code> in full (only the sections the M5/M6 changes touch were verified); the tree-sitter queries line by line beyond their smoke tests and the new fixtures; fixture contents individually (all 41 pass); field-by-field JSON conformance against CLI.md §7; <code>semd-testkit</code> internals; performance after M6 (no benches — M8; refactor detection is O(added symbols × existing symbols) by inspection but was not measured); side-by-side word pairing beyond the width tests; CRLF/Unicode beyond the one CRLF and one non-UTF-8 case above; <code>semd-github</code> beyond confirming it is an empty stub; the M7/M9 stubs (<code>pr</code>, <code>compare</code>, <code>completions</code>).
 </div>
 
-<p class="meta">15 findings · 4 must fix, 8 should fix, 3 nice to have · 9 findings verified by running the built binary (1–8, 13) · 5 verified by exhaustive grep for dead code (6, 9–12) · 1 verified by measurement (3) · 6 previous findings confirmed fixed.</p>
+<p class="meta">12 findings · 2 must fix, 7 should fix, 3 nice to have · 9 verified by running the built binary (1–8, 10) · 2 verified by code read (9, 11) · 1 verified by grep (12) · 12 previous findings confirmed fixed.</p>
 
 </body>
 </html>
