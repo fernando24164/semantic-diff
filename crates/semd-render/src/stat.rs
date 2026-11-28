@@ -2,7 +2,7 @@
 //!
 //! Symbol/block-move breakdowns arrive with M4/M6.
 
-use semd_core::{ChangeSet, DiffLineKind};
+use semd_core::{AnalysisState, ChangeSet, DiffLineKind, SkipReason};
 
 use crate::{
     layout::{sanitize_text, truncate_to_width},
@@ -51,13 +51,22 @@ pub fn render_stat(
                 .unwrap_or_else(|| "<unknown>".to_owned()),
         };
         let path = sanitize_text(&path);
+        let note = match &file.analysis {
+            AnalysisState::Skipped {
+                reason: SkipReason::NonUtf8Path,
+            } => " (skipped: non-UTF-8 path)",
+            AnalysisState::Skipped {
+                reason: SkipReason::LfsPointer,
+            } => " (skipped: lfs pointer)",
+            _ => "",
+        };
         // Files without content changes (binary, submodules, mode changes)
         // report a bare zero instead of a meaningless histogram.
         let row = if added + removed == 0 {
-            format!("{path} | 0")
+            format!("{path} | 0{note}")
         } else {
             format!(
-                "{path} | {added} +{added}, -{removed} {}",
+                "{path} | {added} +{added}, -{removed} {}{note}",
                 mini_graph(added, removed)
             )
         };
