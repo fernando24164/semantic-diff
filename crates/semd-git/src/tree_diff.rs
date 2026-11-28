@@ -562,30 +562,16 @@ fn rename_kind_of(
     if delta.status() != git2::Delta::Renamed {
         return None;
     }
-    let (old, new) = (old_path?, new_path?);
-    let old_name = old.file_name()?;
-    let new_name = new.file_name()?;
-    Some(match (old_name == new_name, old.parent() == new.parent()) {
-        (true, true) => RenameKind::Renamed, // same path; defensive, keeps content
-        (true, false) => RenameKind::Moved,
-        (false, true) => RenameKind::Renamed,
-        (false, false) => RenameKind::RenamedAndMoved,
-    })
+    Some(classify_rename(old_path?, new_path?))
 }
 
 /// Classify a rename pair by exact path comparison:
 /// same basename + different directory → `Moved`; different basename +
 /// same directory → `Renamed`; both differ → `RenamedAndMoved`.
-fn classify_rename(old: &str, new: &str) -> RenameKind {
-    fn split(path: &str) -> (&str, &str) {
-        match path.rsplit_once('/') {
-            Some((dir, base)) => (dir, base),
-            None => ("", path),
-        }
-    }
-    let (old_dir, old_base) = split(old);
-    let (new_dir, new_base) = split(new);
-    match (old_base == new_base, old_dir == new_dir) {
+fn classify_rename(old: &Path, new: &Path) -> RenameKind {
+    let old_name = old.file_name().unwrap_or(old.as_os_str());
+    let new_name = new.file_name().unwrap_or(new.as_os_str());
+    match (old_name == new_name, old.parent() == new.parent()) {
         (true, true) => RenameKind::Renamed, // same path; defensive, keeps content
         (true, false) => RenameKind::Moved,
         (false, true) => RenameKind::Renamed,
@@ -704,7 +690,10 @@ fn pair_worktree_renames(files: Vec<FileChange>) -> Vec<FileChange> {
         };
         let status = with_rename(
             FileStatus::Modified,
-            Some(classify_rename(&old.path.0, &new.path.0)),
+            Some(classify_rename(
+                Path::new(&old.path.0),
+                Path::new(&new.path.0),
+            )),
             1.0,
         );
         let analysis = match (&del.analysis, &add.analysis) {
@@ -1063,13 +1052,33 @@ mod tests {
 
     #[test]
     fn classify_paths() {
-        assert_eq!(classify_rename("a.rs", "b.rs"), RenameKind::Renamed);
-        assert_eq!(classify_rename("src/a.rs", "dst/a.rs"), RenameKind::Moved);
         assert_eq!(
-            classify_rename("src/a.rs", "dst/b.rs"),
+            classify_rename(Path::new("a.rs"), Path::new("b.rs")),
+            RenameKind::Renamed
+        );
+        assert_eq!(
+            classify_rename(Path::new("src/a.rs"), Path::new("dst/a.rs")),
+            RenameKind::Moved
+        );
+        assert_eq!(
+            classify_rename(Path::new("src/a.rs"), Path::new("dst/b.rs")),
             RenameKind::RenamedAndMoved
         );
-        assert_eq!(classify_rename("Foo.txt", "foo.txt"), RenameKind::Renamed);
+        assert_eq!(
+            classify_rename(Path::new("Foo.txt"), Path::new("foo.txt")),
+            RenameKind::Renamed
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn classify_paths_with_non_utf8_names() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let old = Path::new(OsStr::from_bytes(b"src/caf\xe9.rs"));
+        let new = Path::new(OsStr::from_bytes(b"dst/caf\xe9.rs"));
+        assert_eq!(classify_rename(old, new), RenameKind::Moved);
     }
 
     #[test]
