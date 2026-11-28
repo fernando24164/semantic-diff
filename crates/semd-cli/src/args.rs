@@ -118,7 +118,7 @@ pub struct DiffArgs {
     pub legend: bool,
 
     /// Comma list of delta kinds to show:
-    /// `added,removed,renamed,relocated,signature,body,blocks,refactors`.
+    /// `added,removed,renamed,relocated,signature,body,reformatted,reordered,blocks,refactors`.
     #[arg(long)]
     pub only: Option<String>,
     /// Hide inferred rows below this confidence (added/removed are kept).

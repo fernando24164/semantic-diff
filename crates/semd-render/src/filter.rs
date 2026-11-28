@@ -15,6 +15,8 @@ pub struct DeltaKinds {
     pub relocated: bool,
     pub signature: bool,
     pub body: bool,
+    pub reformatted: bool,
+    pub reordered: bool,
     pub blocks: bool,
     pub refactors: bool,
 }
@@ -34,6 +36,8 @@ impl DeltaKinds {
             relocated: true,
             signature: true,
             body: true,
+            reformatted: true,
+            reordered: true,
             blocks: true,
             refactors: true,
         }
@@ -48,6 +52,8 @@ impl DeltaKinds {
             relocated: false,
             signature: false,
             body: false,
+            reformatted: false,
+            reordered: false,
             blocks: false,
             refactors: false,
         };
@@ -65,12 +71,15 @@ impl DeltaKinds {
                 "relocated" => kinds.relocated = true,
                 "signature" => kinds.signature = true,
                 "body" => kinds.body = true,
+                "reformatted" => kinds.reformatted = true,
+                "reordered" => kinds.reordered = true,
                 "blocks" => kinds.blocks = true,
                 "refactors" => kinds.refactors = true,
                 other => {
                     return Err(format!(
                         "unknown --only kind '{other}'; expected \
-                         added,removed,renamed,relocated,signature,body,blocks,refactors"
+                         added,removed,renamed,relocated,signature,body,reformatted,\
+                         reordered,blocks,refactors"
                     ))
                 }
             }
@@ -91,6 +100,8 @@ impl DeltaKinds {
                     .is_some_and(|l| l.from_path != l.to_path))
             || (self.signature && d.signature.is_some())
             || (self.body && d.body.is_some())
+            || (self.reformatted && d.reformatted)
+            || (self.reordered && d.order.is_some())
             || (self.refactors && !d.refactor.is_empty())
     }
 }
@@ -122,7 +133,8 @@ pub fn apply(cs: &mut ChangeSet, kinds: DeltaKinds, min_confidence: f32) {
 mod tests {
     use super::*;
     use semd_core::{
-        AnalysisState, BodyChange, FileChange, FileStatus, NameChange, Revision, Summary,
+        AnalysisState, BodyChange, FileChange, FileStatus, NameChange, OrderChange, Revision,
+        Summary,
     };
 
     fn delta(name: &str, confidence: f32, body: bool) -> SymbolDelta {
@@ -185,6 +197,51 @@ mod tests {
         apply(&mut cs, DeltaKinds::from_csv("body").unwrap(), 0.0);
         assert!(cs.files[0].symbols.is_empty());
         assert_eq!(cs.summary.symbols.renamed, 1);
+    }
+
+    /// A matched pair with unchanged name and no semantic delta parts.
+    fn plain_delta(name: &str) -> SymbolDelta {
+        let mut d = delta(name, 1.0, false);
+        d.name = Some(NameChange {
+            from: name.into(),
+            to: name.into(),
+        });
+        d
+    }
+
+    #[test]
+    fn reformatted_row_survives_confidence_and_only_filters() {
+        let mut row = plain_delta("alpha");
+        row.reformatted = true;
+        let mut cs = changeset(vec![row]);
+
+        apply(&mut cs, DeltaKinds::all(), 0.9);
+        assert_eq!(cs.files[0].symbols.len(), 1);
+
+        apply(&mut cs, DeltaKinds::from_csv("reformatted").unwrap(), 0.0);
+        assert_eq!(cs.files[0].symbols.len(), 1);
+
+        apply(&mut cs, DeltaKinds::from_csv("body").unwrap(), 0.0);
+        assert!(cs.files[0].symbols.is_empty());
+    }
+
+    #[test]
+    fn reordered_row_survives_confidence_and_only_filters() {
+        let mut row = plain_delta("beta");
+        row.order = Some(OrderChange {
+            from_index: 0,
+            to_index: 1,
+        });
+        let mut cs = changeset(vec![row]);
+
+        apply(&mut cs, DeltaKinds::all(), 0.9);
+        assert_eq!(cs.files[0].symbols.len(), 1);
+
+        apply(&mut cs, DeltaKinds::from_csv("reordered").unwrap(), 0.0);
+        assert_eq!(cs.files[0].symbols.len(), 1);
+
+        apply(&mut cs, DeltaKinds::from_csv("body").unwrap(), 0.0);
+        assert!(cs.files[0].symbols.is_empty());
     }
 
     #[test]
