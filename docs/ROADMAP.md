@@ -17,7 +17,7 @@ whose dependencies are complete and whose status is not `DONE`.
 | M2 File renames and moves | DONE | M1 | 1 session |
 | M3 Symbol extraction (Rust) | DONE | M1 | 2 sessions |
 | M4 Symbol matching + semantic view | DONE | M2, M3 | 2–3 sessions |
-| M5 Renderer polish | TODO | M4 | 2 sessions |
+| M5 Renderer polish | DONE | M4 | 2 sessions |
 | M6 Block moves, refactor hints, more languages | TODO | M4, M5 | 3 sessions |
 | M7 GitHub PR / remote compare | TODO | M1, M4 | 2 sessions |
 | M8 Performance + parse cache | TODO | M4, M6 | 2 sessions |
@@ -358,25 +358,36 @@ duplicate getters produce no rename claims; two consecutive runs are identical.
 
 ## M5 — Renderer polish
 
-**Status:** TODO · **Depends:** M4 · **Estimate:** 2 sessions
+**Status:** DONE (`milestone/m5-renderer-polish`) · **Depends:** M4 · **Estimate:** 2 sessions
 **Demo:** a diff that is pleasant to read: color roles, grouped file sections, side-by-side bodies,
 word-level highlights, correct alignment at any width, readable with `NO_COLOR`.
 
 ### Deliverables
 
-- [ ] Default mode becomes `semantic`; raw remains `--raw`.
-- [ ] Themes: `default`, `github-dark`, `ansi`, `mono`; `NO_COLOR`, `TERM=dumb`,
+- [x] Default mode becomes `semantic`; raw remains `--raw`.
+- [x] Themes: `default`, `github-dark`, `ansi`, `mono`; `NO_COLOR`, `TERM=dumb`,
       `--color=always|never`; color roles exactly per ARCHITECTURE §7.2.
-- [ ] Header: base/head, merge-base, totals, file/symbol counts, legend (TTY only, `--no-legend`).
-- [ ] Grouping by status or path (`--sort`), deterministic ordering, long-list collapse
+- [x] Header: base/head, merge-base, totals, file/symbol counts, legend (TTY only, `--no-legend`).
+- [x] Grouping by status or path (`--sort`), deterministic ordering, long-list collapse
       (`--expanded`).
-- [ ] Side-by-side for changed bodies and raw hunks; tab expansion; ANSI-aware alignment;
+- [x] Side-by-side for changed bodies and raw hunks; tab expansion; ANSI-aware alignment;
       truncation with `…`; `unicode-width`.
-- [ ] Word-level diff for changed lines using `similar::TextDiff::from_words`.
-- [ ] Filters: `--only`, `--min-confidence` (never hide added/removed/raw), `--context`.
-- [ ] Warnings and skipped-analysis reasons visible, not swallowed.
-- [ ] Snapshot tests: mono at width 80 for every existing fixture, plus one ANSI snapshot per
+- [x] Word-level diff for changed lines using `similar::TextDiff::from_words`.
+- [x] Filters: `--only`, `--min-confidence` (never hide added/removed/raw), `--context`.
+- [x] Warnings and skipped-analysis reasons visible, not swallowed.
+- [x] Snapshot tests: mono at width 80 for every existing fixture, plus one ANSI snapshot per
       color role; `NO_COLOR=1` output equals `--theme mono`.
+
+**Completion notes (M5, `milestone/m5-renderer-polish`):**
+- Default `semd` output is now the semantic view; `--raw`/`--mode raw` keeps the unified diff.
+- `theme.rs` owns the §7.2 palette: truecolor for `default`/`github-dark`, 16 colors for `ansi`,
+  ASCII tags for `mono`; `layout.rs` measures stripped ANSI and expands tabs/controls.
+- Side-by-side pairs removals with additions per change run, word-diffs each pair with
+  `similar`, and reuses the same layout for raw hunks and changed symbol bodies.
+- `--only`/`--min-confidence` filter `files[].symbols`/`block_moves` in semantic and JSON; the
+  summary is computed first and always reports full totals. Raw/stat are never filtered.
+- Warnings, skipped reasons and parser failures stay in the semantic view; file groups are
+  separated by a blank line, and lists over 30 rows collapse behind `--expanded`.
 
 ### Acceptance
 
