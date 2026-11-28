@@ -44,6 +44,7 @@ pub struct SymbolCounts {
     pub signature_changed: u32,
     pub body_changed: u32,
     pub reformatted: u32,
+    pub reordered: u32,
 }
 
 impl Summary {
@@ -100,6 +101,9 @@ impl Summary {
                 }
                 if d.reformatted {
                     out.symbols.reformatted += 1;
+                }
+                if d.order.is_some() {
+                    out.symbols.reordered += 1;
                 }
             }
             out.block_moves += f.block_moves.len() as u32;

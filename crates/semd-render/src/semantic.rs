@@ -106,12 +106,19 @@ fn header_lines(cs: &ChangeSet, opts: &RenderOptions, styler: &Styler) -> Vec<St
                 ),
                 (s.symbols.body_changed, "body edit", "body edits"),
                 (s.symbols.reformatted, "reformatted", "reformatted"),
+                (s.symbols.reordered, "reordered", "reordered"),
                 (s.symbols.added, "added", "added"),
                 (s.symbols.removed, "removed", "removed"),
             ])
         ),
         opts.width,
     ));
+    if s.block_moves > 0 {
+        out.push(truncate_to_width(
+            &format!("  block moves: {}", s.block_moves),
+            opts.width,
+        ));
+    }
     if opts.legend {
         out.extend(
             legend_lines(styler.mono())

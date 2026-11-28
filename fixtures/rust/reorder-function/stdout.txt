@@ -1,7 +1,7 @@
   semantic diff  12050d2...d098ea5
   1 file changed   +4 -4
   files:   1 modified
-  symbols: no changes
+  symbols: 1 reordered
 
   src/lib.rs   modified
   [o] alpha   reordered
