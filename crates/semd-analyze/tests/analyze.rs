@@ -6,6 +6,15 @@ use semd_git::{DiffRequest, Repo, Target};
 use semd_testkit::TestRepo;
 
 fn analyze_range(t: &TestRepo, base: &str, head: &str) -> ChangeSet {
+    analyze_range_with_config(t, base, head, &AnalysisConfig::default())
+}
+
+fn analyze_range_with_config(
+    t: &TestRepo,
+    base: &str,
+    head: &str,
+    config: &AnalysisConfig,
+) -> ChangeSet {
     let repo = Repo::discover(t.path()).expect("discover");
     let base_id: semd_core::CommitId = base.parse().unwrap();
     let head_id: semd_core::CommitId = head.parse().unwrap();
@@ -43,7 +52,7 @@ fn analyze_range(t: &TestRepo, base: &str, head: &str) -> ChangeSet {
             },
             files,
         },
-        &AnalysisConfig::default(),
+        config,
     )
 }
 
@@ -587,18 +596,21 @@ fn total_symbol_budget_truncates_deterministically() {
         },
         &config,
     );
-    let total: usize = cs
+    assert_eq!(cs.warnings.len(), 1, "one top-level warning: {cs:?}");
+    assert_eq!(
+        cs.warnings[0].path,
+        Some(semd_core::RepoPath::new("lib.rs"))
+    );
+    assert!(
+        cs.warnings[0].message.contains("lib.rs"),
+        "{}",
+        cs.warnings[0].message
+    );
+    let truncated = cs
         .files
         .iter()
         .flat_map(|f| f.warnings.iter())
-        .filter(|w| w.message.contains("total symbol budget"))
+        .filter(|w| w.message == "symbol table truncated (total budget)")
         .count();
-    assert_eq!(total, 1, "one file warns: {cs:?}");
-    let again = cs
-        .files
-        .iter()
-        .flat_map(|f| f.warnings.iter())
-        .filter(|w| w.message.contains("total symbol budget"))
-        .count();
-    assert_eq!(total, again);
+    assert_eq!(truncated, 1, "one file warns: {cs:?}");
 }
