@@ -4,7 +4,8 @@
 //! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
 //! `--context`, `--no-renames`, `--exit-code`, `--side-by-side`/`--no-side-by-side`,
 //! `--sort`, `--only`, `--min-confidence`, `--expanded`, `--legend`,
-//! `--jobs`, `--no-cache`, `semd symbols` (debug, unstable output).
+//! `--jobs`, `--no-cache`, `--no-pager`, `semd symbols` (debug, unstable
+//! output).
 //! Deferred: `pr`, `compare`, `completions` (stubs that fail cleanly with
 //! exit 2), config-file flags (M9).
 
@@ -108,6 +109,9 @@ pub struct DiffArgs {
     /// (default; kept for compatibility).
     #[arg(long)]
     pub side_by_side: bool,
+    /// Write output directly instead of opening the interactive pager.
+    #[arg(long)]
+    pub no_pager: bool,
     /// Show changed hunks as unified one-column output instead of two columns.
     #[arg(long)]
     pub no_side_by_side: bool,

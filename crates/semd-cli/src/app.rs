@@ -170,13 +170,46 @@ fn run_diff(args: DiffArgs) -> i32 {
     } else {
         anstream::ColorChoice::Never
     };
-    let mut out = anstream::AutoStream::new(std::io::stdout(), stream_choice).lock();
-    match semd_render::render(&changeset, &opts, &mut out) {
-        Ok(()) => {}
-        Err(RenderError::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {
-            return exit::SUCCESS
+    // Page only human output on an interactive terminal. Machine output and
+    // explicit --no-pager keep the plain stream.
+    let paging = !args.no_pager
+        && stdout_is_tty
+        && std::io::stdin().is_terminal()
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+        && !matches!(opts.mode, RenderMode::Json | RenderMode::JsonCompact);
+    if paging {
+        let mut buf = Vec::new();
+        {
+            let mut out = anstream::AutoStream::new(&mut buf, stream_choice);
+            if let Err(e) = semd_render::render(&changeset, &opts, &mut out) {
+                return fail(&e.to_string());
+            }
         }
-        Err(e) => return fail(&e.to_string()),
+        let height = stdout_tty_height();
+        let lines = buf.iter().filter(|&&byte| byte == b'\n').count();
+        if let Some(height) = height.filter(|&height| height >= 2 && lines > height) {
+            let page_width = stdout_tty_width().map_or(width, |w| w.min(width));
+            let text = String::from_utf8_lossy(&buf);
+            match crate::pager::run(&text, page_width, height) {
+                Ok(()) => {}
+                Err(_) => {
+                    if let Err(e) = write_stdout(&buf) {
+                        return e;
+                    }
+                }
+            }
+        } else if let Err(e) = write_stdout(&buf) {
+            return e;
+        }
+    } else {
+        let mut out = anstream::AutoStream::new(std::io::stdout(), stream_choice).lock();
+        match semd_render::render(&changeset, &opts, &mut out) {
+            Ok(()) => {}
+            Err(RenderError::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {
+                return exit::SUCCESS
+            }
+            Err(e) => return fail(&e.to_string()),
+        }
     }
 
     if args.exit_code && !changeset.files.is_empty() {
@@ -280,6 +313,19 @@ fn configure_jobs(jobs: Option<usize>) -> Result<(), String> {
 
 fn stdout_tty_width() -> Option<usize> {
     terminal_size::terminal_size().map(|(w, _)| w.0 as usize)
+}
+
+fn stdout_tty_height() -> Option<usize> {
+    terminal_size::terminal_size().map(|(_, h)| h.0 as usize)
+}
+
+/// Write a fully rendered buffer, treating a closed pipe as success.
+fn write_stdout(bytes: &[u8]) -> Result<(), i32> {
+    match std::io::stdout().write_all(bytes) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Err(exit::SUCCESS),
+        Err(e) => Err(fail(&e.to_string())),
+    }
 }
 
 /// Read a blob as lossy UTF-8. `None` on ODB errors (the file keeps its

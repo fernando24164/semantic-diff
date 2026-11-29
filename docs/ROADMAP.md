@@ -430,6 +430,9 @@ word-level highlights, correct alignment at any width, readable with `NO_COLOR`.
   summary is computed first and always reports full totals. Raw/stat are never filtered.
 - Warnings, skipped reasons and parser failures stay in the semantic view; file groups are
   separated by a blank line, and lists over 30 rows collapse behind `--expanded`.
+- Post-M5, on user request: two columns are the default (`--no-side-by-side` keeps unified)
+  and long human output opens a built-in pager (`q`/`Ctrl-D` quit, arrows/`j`/`k`, `/` search);
+  `--no-pager` and non-TTY runs bypass it.
 
 ### Acceptance
 
@@ -451,7 +454,8 @@ snapshots reviewed and committed.
 - `anstream` auto-strips only when writing through it; don't bypass with `print!`.
 - Emoji/wide glyphs in source code will misalign columns without `unicode-width`.
 - JSON and stat must be unaffected by `--theme`; test it.
-- Don't add a pager; document `| less -R`. Broken pipe must exit 0.
+- Keep machine output (`--json`) and non-TTY output un-paged; `--no-pager` disables the
+  built-in TTY pager. Broken pipe must exit 0.
 
 ---
 
