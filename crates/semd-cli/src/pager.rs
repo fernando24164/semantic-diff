@@ -21,6 +21,14 @@ enum Direction {
     Backward,
 }
 
+/// Active search: the query stays highlighted until `Esc` clears it.
+#[derive(Debug)]
+struct Search {
+    query: String,
+    direction: Direction,
+    sensitive: bool,
+}
+
 /// Visible window over the rendered lines. Pure state, unit-testable
 /// without a terminal.
 #[derive(Debug)]
@@ -29,6 +37,7 @@ struct Viewer {
     plain: Vec<String>,
     top: usize,
     height: usize,
+    search: Option<Search>,
 }
 
 impl Viewer {
@@ -40,6 +49,7 @@ impl Viewer {
             plain,
             top: 0,
             height: height.max(1),
+            search: None,
         }
     }
 
@@ -79,24 +89,44 @@ impl Viewer {
     }
 
     /// Find `query` from the current viewport in `direction`, wrapping at
-    /// the file ends, and move the viewport to the match.
+    /// the file ends, move the viewport to the match, and keep it
+    /// highlighted until `Esc`.
     fn search(&mut self, query: &str, direction: Direction) -> bool {
         if query.is_empty() || self.lines.is_empty() {
             return false;
         }
-        let sensitive = query.chars().any(char::is_uppercase);
-        let needle = if sensitive {
-            query.to_owned()
+        let sensitive = query.bytes().any(|b| b.is_ascii_uppercase());
+        if !self.jump(query, direction, sensitive) {
+            return false;
+        }
+        self.search = Some(Search {
+            query: query.to_owned(),
+            direction,
+            sensitive,
+        });
+        true
+    }
+
+    /// Repeat the active search; `reverse` is vim's `N`.
+    fn repeat(&mut self, reverse: bool) -> bool {
+        let Some(search) = &self.search else {
+            return false;
+        };
+        let direction = if reverse {
+            search.direction.opposite()
         } else {
-            query.to_lowercase()
+            search.direction
         };
-        let matches = |line: &str| {
-            if sensitive {
-                line.contains(&needle)
-            } else {
-                line.to_lowercase().contains(&needle)
-            }
-        };
+        let query = search.query.clone();
+        let sensitive = search.sensitive;
+        self.jump(&query, direction, sensitive)
+    }
+
+    fn clear_search(&mut self) {
+        self.search = None;
+    }
+
+    fn jump(&mut self, query: &str, direction: Direction, sensitive: bool) -> bool {
         let start = match direction {
             Direction::Forward => self.top.saturating_add(1),
             Direction::Backward => self.top,
@@ -104,11 +134,11 @@ impl Viewer {
         let found = match direction {
             Direction::Forward => (start..self.len())
                 .chain(0..start)
-                .find(|&i| matches(&self.plain[i])),
+                .find(|&i| !find_matches(&self.plain[i], query, sensitive).is_empty()),
             Direction::Backward => (0..start)
                 .rev()
                 .chain((start..self.len()).rev())
-                .find(|&i| matches(&self.plain[i])),
+                .find(|&i| !find_matches(&self.plain[i], query, sensitive).is_empty()),
         };
         match found {
             Some(line) => {
@@ -118,6 +148,96 @@ impl Viewer {
             None => false,
         }
     }
+
+    /// Raw line with every active-search match wrapped in reverse video.
+    /// ANSI sequences are copied untouched, so diff colors and word
+    /// highlights survive the search marker.
+    fn highlighted(&self, line: &str) -> String {
+        match &self.search {
+            Some(search) if !search.query.is_empty() => {
+                highlight_matches(line, &search.query, search.sensitive)
+            }
+            _ => line.to_owned(),
+        }
+    }
+}
+
+impl Direction {
+    fn opposite(self) -> Self {
+        match self {
+            Direction::Forward => Direction::Backward,
+            Direction::Backward => Direction::Forward,
+        }
+    }
+}
+
+/// Non-overlapping byte ranges of `needle` in `haystack`. Case folding is
+/// ASCII-only so offsets stay valid for the raw (ANSI-bearing) line.
+fn find_matches(haystack: &str, needle: &str, sensitive: bool) -> Vec<(usize, usize)> {
+    let (hay, nee) = if sensitive {
+        (haystack.to_owned(), needle.to_owned())
+    } else {
+        (haystack.to_ascii_lowercase(), needle.to_ascii_lowercase())
+    };
+    let mut ranges = Vec::new();
+    if nee.is_empty() {
+        return ranges;
+    }
+    let mut rest = 0usize;
+    while rest <= hay.len() {
+        let Some(pos) = hay[rest..].find(&nee) else {
+            break;
+        };
+        let start = rest + pos;
+        rest = start + nee.len();
+        ranges.push((start, rest));
+    }
+    ranges
+}
+
+/// Wrap matched substrings in `\x1b[7m` / `\x1b[27m` while leaving every
+/// existing ANSI sequence and non-match byte untouched.
+fn highlight_matches(line: &str, needle: &str, sensitive: bool) -> String {
+    let plain = strip_ansi(line);
+    let ranges = find_matches(&plain, needle, sensitive);
+    if ranges.is_empty() {
+        return line.to_owned();
+    }
+    let mut out = String::with_capacity(line.len() + ranges.len() * 8);
+    let mut visible = 0usize;
+    let mut range = 0usize;
+    let mut in_match = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            out.push(c);
+            if chars.peek() == Some(&'[') {
+                out.push(chars.next().unwrap_or('['));
+                for n in chars.by_ref() {
+                    out.push(n);
+                    if ('@'..='~').contains(&n) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if in_match && visible >= ranges[range].1 {
+            out.push_str("\x1b[27m");
+            in_match = false;
+            range += 1;
+        }
+        if !in_match && range < ranges.len() && visible == ranges[range].0 {
+            out.push_str("\x1b[7m");
+            in_match = true;
+        }
+        out.push(c);
+        visible += c.len_utf8();
+    }
+    if in_match {
+        out.push_str("\x1b[27m");
+    }
+    out
 }
 
 enum Mode {
@@ -129,16 +249,14 @@ enum Mode {
 pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
     let mut viewer = Viewer::new(text, height.saturating_sub(1));
     let mut mode = Mode::Normal;
-    let mut last_search: Option<(String, Direction)> = None;
     let mut width = width.max(1);
     let _guard = Screen::enter()?;
     loop {
         let status = match &mode {
             Mode::Normal => {
-                let hint = if last_search.is_some() {
-                    "  n/N next/prev"
-                } else {
-                    ""
+                let hint = match &viewer.search {
+                    Some(search) => format!("  /{}  n/N next/prev  Esc clear", search.query),
+                    None => String::new(),
                 };
                 format!(
                     " {}/{}  q quit  j/k scroll  / search{hint}",
@@ -176,10 +294,7 @@ pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
                     let query = query.clone();
                     mode = Mode::Normal;
                     if !query.is_empty() {
-                        let direction = Direction::Forward;
-                        if viewer.search(&query, direction) {
-                            last_search = Some((query, direction));
-                        }
+                        viewer.search(&query, Direction::Forward);
                     }
                 }
                 KeyCode::Esc => mode = Mode::Normal,
@@ -201,19 +316,12 @@ pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
                 KeyCode::End | KeyCode::Char('G') => viewer.end(),
                 KeyCode::Char('/') => mode = Mode::Search(String::new()),
                 KeyCode::Char('n') => {
-                    if let Some((query, direction)) = &last_search {
-                        viewer.search(query, *direction);
-                    }
+                    viewer.repeat(false);
                 }
                 KeyCode::Char('N') => {
-                    if let Some((query, direction)) = &last_search {
-                        let opposite = match direction {
-                            Direction::Forward => Direction::Backward,
-                            Direction::Backward => Direction::Forward,
-                        };
-                        viewer.search(query, opposite);
-                    }
+                    viewer.repeat(true);
                 }
+                KeyCode::Esc => viewer.clear_search(),
                 _ => {}
             },
         }
@@ -232,7 +340,7 @@ fn draw(viewer: &Viewer, status: &str, width: usize, show_cursor: bool) -> io::R
         queue!(
             out,
             cursor::MoveTo(0, row as u16),
-            crossterm::style::Print(truncate_to_width(line, width))
+            crossterm::style::Print(truncate_to_width(&viewer.highlighted(line), width))
         )?;
     }
     let status_row = viewer.height as u16;
@@ -344,6 +452,48 @@ mod tests {
         let mut v = Viewer::new("\x1b[32m+target\x1b[0m\nother", 2);
         assert!(v.search("+target", Direction::Forward));
         assert_eq!(v.top, 0);
+    }
+
+    #[test]
+    fn search_marks_every_match_and_keeps_colors() {
+        let mut v = Viewer::new("\x1b[32m+target\x1b[0m and target", 2);
+        assert!(v.search("target", Direction::Forward));
+        let line = v.highlighted(&v.lines[0]);
+        assert!(line.contains("\x1b[32m"), "original color kept: {line:?}");
+        assert_eq!(line.matches("\x1b[7m").count(), 2, "{line:?}");
+        assert_eq!(line.matches("\x1b[27m").count(), 2, "{line:?}");
+        assert!(line.contains("\x1b[7mtarget\x1b[27m"), "{line:?}");
+    }
+
+    #[test]
+    fn highlight_is_smart_case() {
+        assert!(highlight_matches("fn Parse()", "parse", false).contains("\x1b[7mParse\x1b[27m"));
+        assert_eq!(
+            highlight_matches("fn Parse()", "parse", true),
+            "fn Parse()",
+            "uppercase query stays case-sensitive"
+        );
+    }
+
+    #[test]
+    fn repeat_moves_forward_and_backward() {
+        let mut v = viewer(6, 1);
+        assert!(v.search("line", Direction::Forward));
+        assert_eq!(v.top, 1);
+        assert!(v.repeat(false));
+        assert_eq!(v.top, 2);
+        assert!(v.repeat(true));
+        assert_eq!(v.top, 1);
+        v.clear_search();
+        assert!(v.search.is_none());
+    }
+
+    #[test]
+    fn no_match_does_not_start_a_search() {
+        let mut v = viewer(6, 1);
+        assert!(!v.search("nope", Direction::Forward));
+        assert!(v.search.is_none());
+        assert_eq!(v.highlighted("plain line"), "plain line");
     }
 
     #[test]
