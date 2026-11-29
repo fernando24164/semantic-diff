@@ -790,8 +790,10 @@ only), `mono` (no ANSI; ASCII tags `[+]`, `[-]`, `[~]`, `[>]`, `[r]`, `[x]`). `N
 - Human output longer than the terminal opens in a built-in alternate-screen pager when both
   stdout and stdin are TTYs. Keys: `q`/`Ctrl-D`/`Ctrl-C` quit, arrows or `j`/`k` scroll,
   `PageUp`/`PageDown`/`b`/`space`/`f` page, `g`/`G` jump, `/` searches (smart case) and
-  `n`/`N` repeat. Matches stay reverse-video highlighted until `Esc` clears them. `--no-pager`
-  and all non-TTY output bypass it; JSON is never paged.
+  `n`/`N` repeat. Matches stay reverse-video highlighted until `Esc` clears them. `m` toggles a
+  folder-tree minimap colored by file status (added/deleted/modified/renamed/moved); the diff
+  re-renders at the reduced width instead of being clipped. `--no-pager` and all non-TTY output
+  bypass it; JSON is never paged.
 
 ### 7.4 JSON
 

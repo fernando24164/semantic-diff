@@ -190,7 +190,19 @@ fn run_diff(args: DiffArgs) -> i32 {
         if let Some(height) = height.filter(|&height| height >= 2 && lines > height) {
             let page_width = stdout_tty_width().map_or(width, |w| w.min(width));
             let text = String::from_utf8_lossy(&buf);
-            match crate::pager::run(&text, page_width, height) {
+            let minimap = crate::pager::Minimap::new(
+                &changeset,
+                semd_render::theme::Styler::new(opts.theme, color_enabled),
+            );
+            let render_at = |content_width: usize| -> String {
+                let mut buf = Vec::new();
+                let mut page_opts = opts.clone();
+                page_opts.width = content_width;
+                let mut out = anstream::AutoStream::new(&mut buf, stream_choice);
+                let _ = semd_render::render(&changeset, &page_opts, &mut out);
+                String::from_utf8_lossy(&buf).into_owned()
+            };
+            match crate::pager::run(&text, page_width, height, &minimap, render_at) {
                 Ok(()) => {}
                 Err(_) => {
                     if let Err(e) = write_stdout(&buf) {

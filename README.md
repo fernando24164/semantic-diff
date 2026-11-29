@@ -46,7 +46,8 @@ $ semd main...feature
 Changed bodies and loose hunks render as two columns — past on the left, present on the right.
 `--no-side-by-side` restores unified output. On a terminal, long output opens a pager: scroll
 with arrows or `j`/`k`, search with `/` (matches stay highlighted, `n`/`N` repeat, `Esc`
-clears), quit with `q` or `Ctrl-D` (`--no-pager` prints directly).
+clears), toggle a colour-coded folder minimap with `m`, and quit with `q` or `Ctrl-D`
+(`--no-pager` prints directly).
 
 Run it against a GitHub PR without cloning by hand:
 
