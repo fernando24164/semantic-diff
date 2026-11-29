@@ -57,6 +57,10 @@ known subcommand or flag, it is treated as `REVSPEC`.
 | `--no-side-by-side` | Unified one-column body/hunk view. |
 | `--no-pager` | Write output directly instead of the interactive pager. |
 | `--expanded` | Do not collapse long symbol lists. |
+
+The interactive pager scrolls with arrows or `j`/`k`, searches with `/` (smart case, `n`/`N`
+repeat, `Esc` clears), toggles a folder-tree minimap with `m`, and quits with `q` or `Ctrl-D`.
+Minimap rows are colored by status: added, deleted, modified, renamed, moved.
 | `--no-legend` | Hide the symbol legend in the header. |
 
 ### Analysis

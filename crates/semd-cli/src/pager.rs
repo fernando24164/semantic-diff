@@ -5,6 +5,7 @@
 //! (case-insensitive unless the query contains uppercase), `n`/`N` repeat.
 //! The terminal is restored on every normal exit, including `Drop`.
 
+use std::collections::BTreeMap;
 use std::io::{self, Write};
 
 use crossterm::{
@@ -13,12 +14,102 @@ use crossterm::{
     execute, queue,
     terminal::{self, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use semd_render::layout::{display_width, strip_ansi, truncate_to_width};
+use semd_core::{ChangeSet, FileStatus};
+use semd_render::layout::{display_width, fit_to_width, strip_ansi, truncate_to_width};
+use semd_render::theme::Styler;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Direction {
     Forward,
     Backward,
+}
+
+/// Folder tree of changed files, coloured by file status. `m` toggles it.
+#[derive(Debug)]
+pub(crate) struct Minimap {
+    rows: Vec<String>,
+    max_width: usize,
+}
+
+#[derive(Default)]
+struct MapNode {
+    dirs: BTreeMap<String, MapNode>,
+    files: Vec<(String, FileStatus)>,
+}
+
+impl Minimap {
+    pub(crate) fn new(changeset: &ChangeSet, styler: Styler) -> Self {
+        let mut root = MapNode::default();
+        for file in &changeset.files {
+            let path = file.new.as_ref().or(file.old.as_ref());
+            let Some(path) = path else {
+                continue;
+            };
+            let mut parts: Vec<&str> = path.path.0.split('/').filter(|p| !p.is_empty()).collect();
+            let Some(name) = parts.pop() else {
+                continue;
+            };
+            let mut node = &mut root;
+            for dir in parts {
+                node = node.dirs.entry(dir.to_owned()).or_default();
+            }
+            node.files.push((name.to_owned(), file.status));
+        }
+        let mut rows = Vec::new();
+        flatten_rows(&root, 0, &styler, &mut rows);
+        let max_width = rows.iter().map(|row| display_width(row)).max().unwrap_or(0);
+        Self { rows, max_width }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    fn panel_width(&self, width: usize) -> usize {
+        let desired = self.max_width + 2;
+        let cap = (width / 3).clamp(18, 40);
+        desired
+            .min(cap)
+            .min(width.saturating_sub(32).max(12))
+            .max(1)
+    }
+
+    /// Rows following the document scroll proportionally.
+    fn view<'a>(&'a self, viewer: &Viewer) -> &'a [String] {
+        let height = viewer.height;
+        if self.rows.len() <= height {
+            return &self.rows;
+        }
+        let max_top = self.rows.len() - height;
+        let scrollable = viewer.len().saturating_sub(height).max(1);
+        let top = (viewer.top * max_top / scrollable).min(max_top);
+        &self.rows[top..top + height]
+    }
+}
+
+fn flatten_rows(node: &MapNode, depth: usize, styler: &Styler, out: &mut Vec<String>) {
+    let indent = "  ".repeat(depth);
+    for (name, child) in &node.dirs {
+        out.push(format!("{indent}{}/", styler.muted(name)));
+        flatten_rows(child, depth + 1, styler, out);
+    }
+    let mut files: Vec<&(String, FileStatus)> = node.files.iter().collect();
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    for (name, status) in files {
+        let (marker, styled) = map_status(*status, name, styler);
+        out.push(format!("{indent}{marker} {styled}"));
+    }
+}
+
+fn map_status(status: FileStatus, name: &str, styler: &Styler) -> (char, String) {
+    match status {
+        FileStatus::Added => ('+', styler.add(name)),
+        FileStatus::Deleted => ('-', styler.del(name)),
+        FileStatus::Modified => ('~', styler.signature(name)),
+        FileStatus::Renamed { .. } => ('r', styler.rename(name)),
+        FileStatus::Moved { .. } => ('>', styler.mv(name)),
+        FileStatus::RenamedAndMoved { .. } => ('>', styler.rename(name)),
+    }
 }
 
 /// Active search: the query stays highlighted until `Esc` clears it.
@@ -51,6 +142,14 @@ impl Viewer {
             height: height.max(1),
             search: None,
         }
+    }
+
+    /// Replace the rendered text after a resize or minimap toggle, keeping
+    /// the scroll position and active search.
+    fn set_text(&mut self, text: &str) {
+        self.lines = text.lines().map(str::to_owned).collect();
+        self.plain = self.lines.iter().map(|line| strip_ansi(line)).collect();
+        self.top = self.top.min(self.max_top());
     }
 
     fn len(&self) -> usize {
@@ -245,10 +344,31 @@ enum Mode {
     Search(String),
 }
 
+/// Content width left after the minimap panel and its separator.
+fn content_width(width: usize, show_map: bool, minimap: &Minimap) -> usize {
+    if show_map && !minimap.is_empty() {
+        width.saturating_sub(minimap.panel_width(width) + 1).max(1)
+    } else {
+        width
+    }
+}
+
 /// Show `text` in an alternate-screen pager sized to the terminal.
-pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
+/// `rerender` is called with the content width after a resize or minimap
+/// toggle so the diff reflows instead of being clipped.
+pub fn run<F>(
+    text: &str,
+    width: usize,
+    height: usize,
+    minimap: &Minimap,
+    rerender: F,
+) -> io::Result<()>
+where
+    F: Fn(usize) -> String,
+{
     let mut viewer = Viewer::new(text, height.saturating_sub(1));
     let mut mode = Mode::Normal;
+    let mut show_map = false;
     let mut width = width.max(1);
     let _guard = Screen::enter()?;
     loop {
@@ -258,19 +378,34 @@ pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
                     Some(search) => format!("  /{}  n/N next/prev  Esc clear", search.query),
                     None => String::new(),
                 };
+                let map_hint = if minimap.is_empty() {
+                    ""
+                } else if show_map {
+                    "  m hide map"
+                } else {
+                    "  m map"
+                };
                 format!(
-                    " {}/{}  q quit  j/k scroll  / search{hint}",
+                    " {}/{}  q quit  j/k scroll  / search{hint}{map_hint}",
                     viewer.top + 1,
                     viewer.len().max(1)
                 )
             }
             Mode::Search(query) => format!("/{query}"),
         };
-        draw(&viewer, &status, width, matches!(mode, Mode::Search(_)))?;
+        draw(
+            &viewer,
+            minimap,
+            show_map,
+            &status,
+            width,
+            matches!(mode, Mode::Search(_)),
+        )?;
         let event = event::read()?;
         if let Event::Resize(w, h) = event {
             width = (w as usize).max(1);
             viewer.set_height((h as usize).saturating_sub(1));
+            viewer.set_text(&rerender(content_width(width, show_map, minimap)));
             continue;
         }
         let Event::Key(key) = event else {
@@ -321,6 +456,10 @@ pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
                 KeyCode::Char('N') => {
                     viewer.repeat(true);
                 }
+                KeyCode::Char('m') if !minimap.is_empty() => {
+                    show_map = !show_map;
+                    viewer.set_text(&rerender(content_width(width, show_map, minimap)));
+                }
                 KeyCode::Esc => viewer.clear_search(),
                 _ => {}
             },
@@ -328,7 +467,18 @@ pub fn run(text: &str, width: usize, height: usize) -> io::Result<()> {
     }
 }
 
-fn draw(viewer: &Viewer, status: &str, width: usize, show_cursor: bool) -> io::Result<()> {
+fn draw(
+    viewer: &Viewer,
+    minimap: &Minimap,
+    show_map: bool,
+    status: &str,
+    width: usize,
+    show_cursor: bool,
+) -> io::Result<()> {
+    let panel = show_map && !minimap.is_empty();
+    let content = content_width(width, show_map, minimap);
+    let panel_width = minimap.panel_width(width);
+    let map_rows = if panel { minimap.view(viewer) } else { &[] };
     let mut out = io::stdout();
     queue!(
         out,
@@ -336,11 +486,27 @@ fn draw(viewer: &Viewer, status: &str, width: usize, show_cursor: bool) -> io::R
         cursor::MoveTo(0, 0),
         terminal::Clear(ClearType::All)
     )?;
-    for (row, line) in viewer.view().iter().enumerate() {
+    let visible = viewer.view();
+    let rows = if panel { viewer.height } else { visible.len() };
+    for row in 0..rows {
+        let left = visible
+            .get(row)
+            .map(|line| viewer.highlighted(line))
+            .unwrap_or_default();
+        let left = fit_to_width(&left, content);
+        let rendered = if panel {
+            let map_line = map_rows
+                .get(row)
+                .map(|row| truncate_to_width(row, panel_width))
+                .unwrap_or_default();
+            format!("{left}│{map_line}")
+        } else {
+            left
+        };
         queue!(
             out,
             cursor::MoveTo(0, row as u16),
-            crossterm::style::Print(truncate_to_width(&viewer.highlighted(line), width))
+            crossterm::style::Print(rendered)
         )?;
     }
     let status_row = viewer.height as u16;
@@ -381,6 +547,7 @@ impl Drop for Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use semd_render::theme::Theme;
 
     fn viewer(rows: usize, height: usize) -> Viewer {
         let text = (1..=rows)
@@ -505,5 +672,127 @@ mod tests {
         assert_eq!(v.top, 2, "shrinking the window leaves top in range");
         v.set_height(20);
         assert_eq!(v.top, 0, "growing the window clamps top");
+    }
+
+    fn change(path: &str, status: FileStatus) -> semd_core::FileChange {
+        let reference = |path: &str| semd_core::FileRef {
+            path: semd_core::RepoPath::new(path),
+            blob: semd_core::BlobId([0; 20]),
+            byte_len: 1,
+            line_count: 1,
+        };
+        let (old, new) = match status {
+            FileStatus::Added => (None, Some(path)),
+            FileStatus::Deleted => (Some(path), None),
+            _ => (Some(path), Some(path)),
+        };
+        semd_core::FileChange {
+            old: old.map(reference),
+            new: new.map(reference),
+            status,
+            language: None,
+            analysis: semd_core::AnalysisState::Analyzed,
+            hunks: Vec::new(),
+            symbols: Vec::new(),
+            block_moves: Vec::new(),
+            warnings: Vec::new(),
+        }
+    }
+
+    fn changeset(files: Vec<semd_core::FileChange>) -> ChangeSet {
+        let summary = semd_core::Summary::from_files(&files);
+        ChangeSet {
+            schema_version: 1,
+            base: semd_core::Revision {
+                spec: "base".into(),
+                commit: None,
+                label: "base".into(),
+            },
+            head: semd_core::Revision {
+                spec: "head".into(),
+                commit: None,
+                label: "head".into(),
+            },
+            files,
+            summary,
+            warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn minimap_groups_files_by_folder_with_status_markers() {
+        let cs = changeset(vec![
+            change("src/auth/login.rs", FileStatus::Added),
+            change("src/auth/logout.rs", FileStatus::Deleted),
+            change("src/main.rs", FileStatus::Modified),
+            change("README.md", FileStatus::Modified),
+        ]);
+        let map = Minimap::new(&cs, Styler::new(Theme::Mono, false));
+        assert_eq!(
+            map.rows,
+            [
+                "src/",
+                "  auth/",
+                "    + login.rs",
+                "    - logout.rs",
+                "  ~ main.rs",
+                "~ README.md",
+            ]
+        );
+        assert!(map.rows.iter().all(|row| !row.contains('\x1b')));
+    }
+
+    #[test]
+    fn minimap_colors_rows_when_the_theme_allows_it() {
+        let cs = changeset(vec![
+            change("src/added.rs", FileStatus::Added),
+            change("src/gone.rs", FileStatus::Deleted),
+        ]);
+        let map = Minimap::new(&cs, Styler::new(Theme::Default, true));
+        let added = map
+            .rows
+            .iter()
+            .find(|row| row.contains("added.rs"))
+            .expect("added row");
+        let deleted = map
+            .rows
+            .iter()
+            .find(|row| row.contains("gone.rs"))
+            .expect("deleted row");
+        assert!(added.contains("\x1b["), "{added:?}");
+        assert!(deleted.contains("\x1b["), "{deleted:?}");
+        assert_ne!(added, deleted);
+    }
+
+    #[test]
+    fn minimap_panel_leaves_room_for_the_diff() {
+        let cs = changeset(vec![change(
+            "a/very/long/path/module.rs",
+            FileStatus::Modified,
+        )]);
+        let map = Minimap::new(&cs, Styler::new(Theme::Mono, false));
+        for width in [60, 80, 100, 200] {
+            let panel = map.panel_width(width);
+            assert!(panel >= 12 && panel < width, "width {width}: {panel}");
+            assert!(
+                content_width(width, true, &map) >= 16,
+                "width {width} leaves no diff"
+            );
+        }
+    }
+
+    #[test]
+    fn minimap_view_follows_the_document() {
+        let files = (0..100)
+            .map(|i| change(&format!("src/file_{i:03}.rs"), FileStatus::Modified))
+            .collect();
+        let map = Minimap::new(&changeset(files), Styler::new(Theme::Mono, false));
+        let mut v = viewer(1000, 10);
+        let start = map.view(&v).first().cloned();
+        v.end();
+        let end = map.view(&v).last().cloned();
+        assert_eq!(map.view(&v).len(), 10);
+        assert_ne!(start, end, "map scrolls with the diff");
+        assert!(end.unwrap_or_default().contains("file_099.rs"));
     }
 }
