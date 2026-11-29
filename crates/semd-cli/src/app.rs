@@ -155,6 +155,7 @@ fn run_diff(args: DiffArgs) -> i32 {
         color_enabled,
         width,
         side_by_side: !args.no_side_by_side,
+        summary_only: false,
         legend: args.legend || (!args.no_legend && stdout_is_tty),
         expanded: args.expanded,
         sort: match args.sort {
@@ -194,10 +195,11 @@ fn run_diff(args: DiffArgs) -> i32 {
                 &changeset,
                 semd_render::theme::Styler::new(opts.theme, color_enabled),
             );
-            let render_at = |content_width: usize| -> String {
+            let render_at = |content_width: usize, summary_only: bool| -> String {
                 let mut buf = Vec::new();
                 let mut page_opts = opts.clone();
                 page_opts.width = content_width;
+                page_opts.summary_only = summary_only;
                 let mut out = anstream::AutoStream::new(&mut buf, stream_choice);
                 let _ = semd_render::render(&changeset, &page_opts, &mut out);
                 String::from_utf8_lossy(&buf).into_owned()

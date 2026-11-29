@@ -59,7 +59,8 @@ known subcommand or flag, it is treated as `REVSPEC`.
 | `--expanded` | Do not collapse long symbol lists. |
 
 The interactive pager scrolls with arrows or `j`/`k`, searches with `/` (smart case, `n`/`N`
-repeat, `Esc` clears), opens or closes the folder explorer with `m`, and quits with `q` or
+repeat, `Esc` clears), opens or closes the folder explorer with `m`, collapses all diff bodies
+to file names plus semantic rows with `c` (press again to expand), and quits with `q` or
 `Ctrl-D`. Explorer rows are colored by status: added, deleted, modified, renamed, moved.
 | `--no-legend` | Hide the symbol legend in the header. |
 

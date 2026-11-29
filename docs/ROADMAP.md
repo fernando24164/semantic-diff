@@ -432,7 +432,8 @@ word-level highlights, correct alignment at any width, readable with `NO_COLOR`.
   separated by a blank line, and lists over 30 rows collapse behind `--expanded`.
 - Post-M5, on user request: two columns are the default (`--no-side-by-side` keeps unified)
   and long human output opens a built-in pager (`q`/`Ctrl-D` quit, arrows/`j`/`k`, `/` search
-  with highlighted matches, `Esc` clears, `m` opens/closes the colour-coded folder explorer);
+  with highlighted matches, `Esc` clears, `m` opens/closes the colour-coded folder explorer,
+  `c` collapses bodies to file names plus semantic rows);
   `--no-pager` and non-TTY runs bypass it.
 
 ### Acceptance

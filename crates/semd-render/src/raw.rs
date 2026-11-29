@@ -108,6 +108,9 @@ fn raw_file_lines(file: &FileChange, styler: &Styler, opts: &RenderOptions) -> V
 
     out.push(truncate_to_width(&format!("--- {a_side}"), width));
     out.push(truncate_to_width(&format!("+++ {b_side}"), width));
+    if opts.summary_only {
+        return out;
+    }
     for hunk in &file.hunks {
         if opts.side_by_side {
             out.extend(side::render_hunk(hunk, styler, width));

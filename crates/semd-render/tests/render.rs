@@ -428,6 +428,39 @@ fn path_sort_orders_files_by_head_path() {
 }
 
 #[test]
+fn summary_only_keeps_semantic_rows_without_bodies() {
+    let mut cs = sample_changeset();
+    cs.files.truncate(1);
+    let opts = RenderOptions {
+        mode: RenderMode::Semantic,
+        theme: Theme::Mono,
+        width: 80,
+        side_by_side: true,
+        summary_only: true,
+        ..RenderOptions::default()
+    };
+    let text = render_cs(&cs, &opts);
+    assert!(text.contains("old_call"), "{text}");
+    assert!(!text.contains('│'), "no body columns: {text}");
+}
+
+#[test]
+fn summary_only_raw_keeps_headers_without_hunks() {
+    let mut cs = sample_changeset();
+    cs.files.truncate(1);
+    let opts = RenderOptions {
+        mode: RenderMode::Raw,
+        theme: Theme::Mono,
+        width: 80,
+        summary_only: true,
+        ..RenderOptions::default()
+    };
+    let text = render_cs(&cs, &opts);
+    assert!(text.contains("diff --git"), "{text}");
+    assert!(!text.contains("old_call"), "no hunk body: {text}");
+}
+
+#[test]
 fn raw_side_by_side_keeps_both_sides() {
     let mut cs = sample_changeset();
     cs.files.truncate(1);

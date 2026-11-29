@@ -792,8 +792,9 @@ only), `mono` (no ANSI; ASCII tags `[+]`, `[-]`, `[~]`, `[>]`, `[r]`, `[x]`). `N
   `PageUp`/`PageDown`/`b`/`space`/`f` page, `g`/`G` jump, `/` searches (smart case) and
   `n`/`N` repeat. Matches stay reverse-video highlighted until `Esc` clears them. `m` opens or
   closes the folder explorer: a folder tree colored by file status
-  (added/deleted/modified/renamed/moved). The diff re-renders at the reduced width instead of
-  being clipped. `--no-pager` and all non-TTY output bypass it; JSON is never paged.
+  (added/deleted/modified/renamed/moved). `c` collapses all bodies/hunks so only file headers
+  and semantic rows remain; pressing it again expands. The diff re-renders at the reduced width
+  instead of being clipped. `--no-pager` and all non-TTY output bypass it; JSON is never paged.
 
 ### 7.4 JSON
 

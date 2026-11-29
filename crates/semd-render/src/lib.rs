@@ -50,6 +50,9 @@ pub struct RenderOptions {
     pub width: usize,
     /// Two-column bodies/hunks (`--side-by-side`).
     pub side_by_side: bool,
+    /// Hide changed bodies and loose hunks; keep file headers and semantic
+    /// rows (pager `c`).
+    pub summary_only: bool,
     /// Show the symbol legend (TTY only unless `--legend`).
     pub legend: bool,
     /// Do not collapse long symbol lists (`--expanded`).
@@ -69,6 +72,7 @@ impl Default for RenderOptions {
             color_enabled: false,
             width: 80,
             side_by_side: false,
+            summary_only: false,
             legend: false,
             expanded: false,
             sort: SortOrder::Status,
