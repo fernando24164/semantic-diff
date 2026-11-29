@@ -5,25 +5,30 @@
 
   client.go   modified
   [>] Start   relocated+signature  func (s *Server) Start(port int) int -> func…
+                                         │ +func (c *Client) Start(port int) in…
+                                         │ +    first := port + 1               
+                                         │ +    second := first * 2             
+                                         │ +    return second                   
+                                         │ +}                                   
   @@ -3,3 +3,9 @@
-   type Client struct {
-       name string
-   }
-  +
-  +func (c *Client) Start(port int) int {
-  +    first := port + 1
-  +    second := first * 2
-  +    return second
-  +}
+    type Client struct {                │   type Client struct {                
+        name string                     │       name string                     
+    }                                   │   }                                   
+                                        │ +                                     
+                                        │ +func (c *Client) Start(port int) int…
+                                        │ +    first := port + 1                
+                                        │ +    second := first * 2              
+                                        │ +    return second                    
+                                        │ +}                                    
 
   server.go   modified
   @@ -3,9 +3,3 @@
-   type Server struct {
-       port int
-   }
-  -
-  -func (s *Server) Start(port int) int {
-  -    first := port + 1
-  -    second := first * 2
-  -    return second
-  -}
+    type Server struct {                │   type Server struct {                
+        port int                        │       port int                        
+    }                                   │   }                                   
+  -                                     │                                       
+  -func (s *Server) Start(port int) in… │                                       
+  -    first := port + 1                │                                       
+  -    second := first * 2              │                                       
+  -    return second                    │                                       
+  -}                                    │                                       

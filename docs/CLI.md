@@ -49,11 +49,12 @@ known subcommand or flag, it is treated as `REVSPEC`.
 | Flag | Effect |
 |---|---|
 | `--mode <semantic\|raw\|stat\|json>` | Select renderer. Default `semantic`. |
-| `--raw` | Shorthand for `--mode raw` (unified diff). |
+| `--raw` | Shorthand for `--mode raw` (raw diff). |
 | `--stat` | Shorthand for `--mode stat`. |
 | `--json` | Shorthand for `--mode json`; pretty-printed. |
 | `--json-compact` | JSON on one line. Implies `--mode json`. |
-| `--side-by-side` | Two-column body/hunk view (semantic or raw mode). |
+| `--side-by-side` | Two-column body/hunk view (default; kept for compatibility). |
+| `--no-side-by-side` | Unified one-column body/hunk view. |
 | `--expanded` | Do not collapse long symbol lists. |
 | `--no-legend` | Hide the symbol legend in the header. |
 

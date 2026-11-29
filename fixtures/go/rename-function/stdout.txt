@@ -5,3 +5,4 @@
 
   app.go   modified
   [r] Parse -> Decode   renamed  body unchanged
+    -func Parse(value int) int {         │ +func Decode(value int) int {        

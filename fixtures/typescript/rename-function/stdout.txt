@@ -5,3 +5,4 @@
 
   app.ts   modified
   [r] parse -> decode   renamed  body unchanged
+    -export function parse(value: numbe… │ +export function decode(value: numbe…

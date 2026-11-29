@@ -5,7 +5,26 @@
 
   models.js   modified
   [~] User   body  +1 -7 · 0% similar
+    -export class User {                 │ +export class User {}                
+    -  save() {                          │                                      
+    -    const first = 1;                │                                      
+    -    const second = first + 1;       │                                      
+    -    return second;                  │                                      
+    -  }                                 │                                      
+    -}                                   │                                      
 
   storage.js   modified
   [~] Store   body  +7 -1 · 0% similar
+    -export class Store {}               │ +export class Store {                
+                                         │ +  save() {                          
+                                         │ +    const first = 1;                
+                                         │ +    const second = first + 1;       
+                                         │ +    return second;                  
+                                         │ +  }                                 
+                                         │ +}                                   
   [>] save   relocated  models.js:2-6 -> storage.js:2-6
+                                         │ +  save() {                          
+                                         │ +    const first = 1;                
+                                         │ +    const second = first + 1;       
+                                         │ +    return second;                  
+                                         │ +  }                                 

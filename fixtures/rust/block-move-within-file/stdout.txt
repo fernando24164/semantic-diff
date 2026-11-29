@@ -6,5 +6,13 @@
 
   src/lib.rs   modified
   [~] alpha   body  +0 -4 · 0% similar
+    -    step_one();                     │                                      
+    -    step_two();                     │                                      
+    -    step_three();                   │                                      
+    -    step_four();                    │                                      
   [~] beta   body  +4 -0 · 0% similar
+                                         │ +    step_one();                     
+                                         │ +    step_two();                     
+                                         │ +    step_three();                   
+                                         │ +    step_four();                    
   [>] 4 lines moved  src/lib.rs:2-5 -> src/lib.rs:7-10

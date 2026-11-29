@@ -5,3 +5,4 @@
 
   src/auth.rs   modified
   [r] parse_jwt -> parse_token   renamed  body unchanged
+    -fn parse_jwt(token: &str) -> u32 {  │ +fn parse_token(token: &str) -> u32 {

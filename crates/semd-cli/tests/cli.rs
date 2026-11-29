@@ -779,7 +779,7 @@ fn wrapper_hint_skips_ambiguous_call_targets() {
 }
 
 #[test]
-fn side_by_side_renders_two_columns() {
+fn side_by_side_is_the_default() {
     let t = TestRepo::init();
     t.write(
         "lib.rs",
@@ -794,15 +794,7 @@ fn side_by_side_renders_two_columns() {
 
     let out = semd()
         .current_dir(t.path())
-        .args([
-            "--from",
-            &base,
-            "--to",
-            &head,
-            "--side-by-side",
-            "--theme",
-            "mono",
-        ])
+        .args(["--from", &base, "--to", &head, "--theme", "mono"])
         .assert()
         .success()
         .get_output()
@@ -812,6 +804,44 @@ fn side_by_side_renders_two_columns() {
     assert!(text.contains('│'), "{text}");
     assert!(text.contains("let x = 1"), "{text}");
     assert!(text.contains("let x = 2"), "{text}");
+    // Past on the left, present on the right.
+    let row = text
+        .lines()
+        .find(|line| line.contains("let x = 1"))
+        .expect("left side row");
+    assert!(row.contains("let x = 2"), "{text}");
+    assert!(
+        row.find("let x = 1") < row.find("let x = 2"),
+        "left column comes first: {row}"
+    );
+}
+
+#[test]
+fn no_side_by_side_restores_unified_hunks() {
+    let t = TestRepo::init();
+    t.write("lib.rs", "fn f() {\n    let x = 1;\n}\n");
+    let base = t.commit("base");
+    t.write("lib.rs", "fn f() {\n    let x = 2;\n}\n");
+    let head = t.commit("head");
+
+    let out = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--theme",
+            "mono",
+            "--no-side-by-side",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(!text.contains('│'), "{text}");
 }
 
 #[test]

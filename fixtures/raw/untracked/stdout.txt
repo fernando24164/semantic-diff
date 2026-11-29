@@ -2,4 +2,4 @@ diff --git /dev/null b/scratch.txt
 --- /dev/null
 +++ b/scratch.txt
 @@ -1,0 +1,1 @@
-+never committed
+                                       │ +never committed                       

@@ -5,21 +5,30 @@
 
   src/lib.rs   modified
   [~] login   body  +4 -1 · 0% similar
+    -}                                   │ +     validate();                    
+                                         │ +     issue();                       
+                                         │ +     persist();                     
+                                         │ +     audit();                       
   [-] setup   removed+refactor  inlined into login (100%)
+    -fn setup() {                        │ +     audit();                       
+    -    validate();                     │                                      
+    -    issue();                        │                                      
+    -    persist();                      │                                      
+    -    audit();                        │                                      
   @@ -1,12 +1,9 @@
-   fn login() {
-  +     validate();
-  +     issue();
-  +     persist();
-  +     audit();
-       done();
-  -}
-  -
-  -fn setup() {
-  -    validate();
-  -    issue();
-  -    persist();
-  -    audit();
-   }
-   
-   fn validate() {}
+    fn login() {                        │   fn login() {                        
+                                        │ +     validate();                     
+                                        │ +     issue();                        
+                                        │ +     persist();                      
+                                        │ +     audit();                        
+        done();                         │       done();                         
+  -}                                    │                                       
+  -                                     │                                       
+  -fn setup() {                         │                                       
+  -    validate();                      │                                       
+  -    issue();                         │                                       
+  -    persist();                       │                                       
+  -    audit();                         │                                       
+    }                                   │   }                                   
+                                        │                                       
+    fn validate() {}                    │   fn validate() {}                    

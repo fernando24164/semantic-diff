@@ -5,4 +5,8 @@
 
   lib.rs   modified
   [+] fresh   added  3 lines
+    -fn gone(x: u32) -> u32 {            │ +fn fresh(y: &str) -> String {       
+    -    x * 1111111111                  │ +    format!("hi {y}")               
   [-] gone   removed  3 lines
+    -fn gone(x: u32) -> u32 {            │ +fn fresh(y: &str) -> String {       
+    -    x * 1111111111                  │ +    format!("hi {y}")               

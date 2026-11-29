@@ -740,8 +740,10 @@ Checkbox for later: cross-language extract (JS→TS) is out of scope; file renam
 
 ### 7.1 Modes
 
-`RenderMode`: `Semantic` (default), `Raw`, `Stat`, `Json`. `--side-by-side` selects the
-two-column layout for body/hunk details within semantic or raw mode.
+`RenderMode`: `Semantic` (default), `Raw`, `Stat`, `Json`. Body/hunk details use the
+two-column layout (past left, present right) by default in semantic and raw mode;
+`--no-side-by-side` switches to unified output, and `--side-by-side` is kept as an explicit
+no-op for compatibility.
 
 Semantic layout:
 
@@ -842,8 +844,9 @@ semd symbols [REVSPEC]             # debug: dump extracted symbols (unstable out
 ```
 
 Key flags: `--staged`, `--from`, `--to`, `--raw`, `--stat`, `--json`, `--json-compact`,
-`--side-by-side`, `--color`, `--theme`, `--width`, `--no-renames`, `--min-confidence`, `--only`,
-`--context`, `--lang`, `--jobs`, `--no-cache`, `--config`, `--exit-code`, `-v/-q`.
+`--side-by-side`/`--no-side-by-side`, `--color`, `--theme`, `--width`, `--no-renames`,
+`--min-confidence`, `--only`, `--context`, `--lang`, `--jobs`, `--no-cache`, `--config`,
+`--exit-code`, `-v/-q`.
 
 Config discovery: `semd.toml` at the worktree root, then `$XDG_CONFIG_HOME/semd/config.toml`.
 Precedence: CLI > repo config > user config > defaults. Repo config may only set analysis and
