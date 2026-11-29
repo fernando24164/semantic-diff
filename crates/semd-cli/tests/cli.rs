@@ -986,3 +986,30 @@ fn cache_and_jobs_do_not_change_json() {
         .clone();
     assert_eq!(plain, tuned);
 }
+
+#[test]
+fn toon_output_is_plain_and_starts_with_the_schema() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--toon"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.starts_with("schema_version: 1"), "{text}");
+    assert!(!text.contains('\u{1b}'), "{text}");
+}
+
+#[test]
+fn toon_conflicts_with_json() {
+    let (t, base, head) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--toon", "--json"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("only one of"));
+}

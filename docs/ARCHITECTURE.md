@@ -740,8 +740,8 @@ Checkbox for later: cross-language extract (JS→TS) is out of scope; file renam
 
 ### 7.1 Modes
 
-`RenderMode`: `Semantic` (default), `Raw`, `Stat`, `Json`. Body/hunk details use the
-two-column layout (past left, present right) by default in semantic and raw mode;
+`RenderMode`: `Semantic` (default), `Raw`, `Stat`, `Json`, `JsonCompact`, `Toon`. Body/hunk
+details use the two-column layout (past left, present right) by default in semantic and raw mode;
 `--no-side-by-side` switches to unified output, and `--side-by-side` is kept as an explicit
 no-op for compatibility.
 
@@ -794,7 +794,8 @@ only), `mono` (no ANSI; ASCII tags `[+]`, `[-]`, `[~]`, `[>]`, `[r]`, `[x]`). `N
   closes the folder explorer: a folder tree colored by file status
   (added/deleted/modified/renamed/moved). `c` collapses all bodies/hunks so only file headers
   and semantic rows remain; pressing it again expands. The diff re-renders at the reduced width
-  instead of being clipped. `--no-pager` and all non-TTY output bypass it; JSON is never paged.
+  instead of being clipped. `--no-pager` and all non-TTY output bypass it; JSON and TOON are
+  never paged.
 
 ### 7.4 JSON
 
@@ -802,6 +803,15 @@ only), `mono` (no ANSI; ASCII tags `[+]`, `[-]`, `[~]`, `[>]`, `[r]`, `[x]`). `N
 `docs/CLI.md` §7 and ADR-0004. Additive changes only; `schema_version` bumps on breaking change.
 `f32` confidence values are serialized with 3 decimals via a wrapper to avoid noise like
 `0.8200000000000001`.
+
+### 7.5 TOON
+
+`--toon` (or `--mode toon`) encodes the same `ChangeSet` document as JSON using
+Token-Oriented Object Notation (TOON spec v4.1, two-space indentation, comma delimiter) through
+`serde_toon`. It is intended for LLM prompts: uniform arrays are tabular, keys appear once, and
+the output contains no ANSI or terminal styling. `--only` and `--min-confidence` apply exactly
+as in JSON; no pager is opened. The document is a lossless representation of the JSON model:
+`serde_toon::from_str::<ChangeSet>` round-trips it.
 
 ---
 
@@ -1008,6 +1018,7 @@ license check, and an entry here.
 | `crossterm` | Raw-mode key events for the built-in pager | `termion`, hand-rolled termios (unsafe) | MIT |
 | `ureq` + rustls | Small blocking HTTP for GitHub | `reqwest` (heavy), `octocrab` (opinionated) | MIT/Apache-2.0 |
 | `postcard` + `zstd` | Compact parse cache (M8) | `bincode`, `redb` | MIT/Apache-2.0 |
+| `serde_toon` | TOON output for LLM prompts (same `ChangeSet`, lossless) | hand-written encoder, `serde_json` only | MIT/Apache-2.0 |
 | `fd-lock` | Advisory locks for clone/parse cache | `fs2`, lock-by-create | MIT/Apache-2.0 |
 | `insta`, `assert_cmd`, `predicates`, `tempfile`, `wiremock`, `criterion`, `clap_mangen`, `xshell` | Test/dev tooling | — | MIT/Apache-2.0 |
 | `cargo-deny` (CI tool) | License/advisory gate | manual | MIT/Apache-2.0 |

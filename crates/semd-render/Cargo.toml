@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 semd-core = { path = "../semd-core" }
 serde_json.workspace = true
+serde_toon.workspace = true
 similar.workspace = true
 unicode-width.workspace = true
 thiserror.workspace = true
