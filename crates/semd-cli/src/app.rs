@@ -177,7 +177,10 @@ fn run_diff(args: DiffArgs) -> i32 {
         && stdout_is_tty
         && std::io::stdin().is_terminal()
         && std::env::var("TERM").as_deref() != Ok("dumb")
-        && !matches!(opts.mode, RenderMode::Json | RenderMode::JsonCompact);
+        && !matches!(
+            opts.mode,
+            RenderMode::Json | RenderMode::JsonCompact | RenderMode::Toon
+        );
     if paging {
         let mut buf = Vec::new();
         {
@@ -291,12 +294,19 @@ fn resolve_mode(args: &DiffArgs) -> Result<RenderMode, String> {
     if args.json_compact {
         flags.push(RenderMode::JsonCompact);
     }
+    if args.toon {
+        flags.push(RenderMode::Toon);
+    }
     if flags.len() > 1 {
-        return Err("only one of --raw, --stat, --json, --json-compact may be given".into());
+        return Err(
+            "only one of --raw, --stat, --json, --json-compact, --toon may be given".into(),
+        );
     }
     if let Some(flag) = flags.into_iter().next() {
         if args.mode.is_some() {
-            return Err("cannot combine --mode with --raw/--stat/--json/--json-compact".into());
+            return Err(
+                "cannot combine --mode with --raw/--stat/--json/--json-compact/--toon".into(),
+            );
         }
         return Ok(flag);
     }
@@ -304,6 +314,7 @@ fn resolve_mode(args: &DiffArgs) -> Result<RenderMode, String> {
         ModeArg::Raw => RenderMode::Raw,
         ModeArg::Stat => RenderMode::Stat,
         ModeArg::Json => RenderMode::Json,
+        ModeArg::Toon => RenderMode::Toon,
         ModeArg::Semantic => RenderMode::Semantic,
     })
 }

@@ -519,3 +519,22 @@ fn every_line_fits_the_requested_width() {
         }
     }
 }
+
+#[test]
+fn toon_round_trips_the_changeset() {
+    let cs = sample_changeset();
+    let opts = RenderOptions {
+        mode: RenderMode::Toon,
+        theme: Theme::Mono,
+        width: 80,
+        ..RenderOptions::default()
+    };
+    let text = render_cs(&cs, &opts);
+    assert!(text.starts_with("schema_version: 1"), "{text}");
+    assert!(
+        !text.contains('\u{1b}'),
+        "machine output stays plain: {text}"
+    );
+    let back: ChangeSet = serde_toon::from_str(&text).expect("valid TOON");
+    assert_eq!(back, cs);
+}

@@ -61,6 +61,7 @@ Machine-readable output, stable and versioned:
 
 ```console
 $ semd --json | jq '.summary.symbols'
+$ semd --toon                    # same document, compact for LLM prompts
 ```
 
 ---

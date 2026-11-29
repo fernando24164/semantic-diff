@@ -104,6 +104,9 @@ pub struct DiffArgs {
     /// Compact single-line JSON (implies `--mode json`).
     #[arg(long)]
     pub json_compact: bool,
+    /// Token-Oriented Object Notation for LLM prompts (implies `--mode toon`).
+    #[arg(long)]
+    pub toon: bool,
 
     /// Two-column body/hunk view: past on the left, present on the right
     /// (default; kept for compatibility).
@@ -181,6 +184,7 @@ pub enum ModeArg {
     Raw,
     Stat,
     Json,
+    Toon,
     Semantic,
 }
 

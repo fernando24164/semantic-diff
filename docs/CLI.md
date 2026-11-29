@@ -48,11 +48,12 @@ known subcommand or flag, it is treated as `REVSPEC`.
 
 | Flag | Effect |
 |---|---|
-| `--mode <semantic\|raw\|stat\|json>` | Select renderer. Default `semantic`. |
+| `--mode <semantic\|raw\|stat\|json\|toon>` | Select renderer. Default `semantic`. |
 | `--raw` | Shorthand for `--mode raw` (raw diff). |
 | `--stat` | Shorthand for `--mode stat`. |
 | `--json` | Shorthand for `--mode json`; pretty-printed. |
 | `--json-compact` | JSON on one line. Implies `--mode json`. |
+| `--toon` | Token-Oriented Object Notation for LLM prompts. Implies `--mode toon`; same data as JSON. |
 | `--side-by-side` | Two-column body/hunk view (default; kept for compatibility). |
 | `--no-side-by-side` | Unified one-column body/hunk view. |
 | `--no-pager` | Write output directly instead of the interactive pager. |
@@ -105,6 +106,7 @@ semd --staged                         # review staged changes before commit
 semd main...feature                   # PR-style review (merge-base)
 semd HEAD~3..HEAD -- src/             # only a subtree
 semd main...feature --json | jq .summary
+semd main...feature --toon | pbcopy        # compact structured input for an LLM
 semd main...feature --only renamed,relocated --min-confidence 0.85
 semd --theme mono --width 80 > review.txt
 ```

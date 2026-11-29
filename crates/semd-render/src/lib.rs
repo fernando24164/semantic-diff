@@ -15,6 +15,7 @@ pub mod semantic;
 mod side;
 pub mod stat;
 pub mod theme;
+pub mod toon;
 
 use semd_core::ChangeSet;
 
@@ -28,6 +29,7 @@ pub enum RenderMode {
     Stat,
     Json,
     JsonCompact,
+    Toon,
     Semantic,
 }
 
@@ -89,6 +91,8 @@ pub enum RenderError {
     Io(#[from] std::io::Error),
     #[error("json serialization failed: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("toon serialization failed: {0}")]
+    Toon(String),
 }
 
 /// Render `cs` to `out` (no trailing pager, no colors unless enabled).
@@ -99,7 +103,7 @@ pub fn render(
 ) -> Result<(), RenderError> {
     let filtered = matches!(
         opts.mode,
-        RenderMode::Semantic | RenderMode::Json | RenderMode::JsonCompact
+        RenderMode::Semantic | RenderMode::Json | RenderMode::JsonCompact | RenderMode::Toon
     ) && (opts.only != DeltaKinds::all() || opts.min_confidence > 0.0);
     if filtered {
         let mut view = cs.clone();
@@ -125,6 +129,11 @@ fn render_impl(
         }
         RenderMode::JsonCompact => {
             let text = json::to_json_compact(cs)?;
+            writeln!(out, "{text}")?;
+            Ok(())
+        }
+        RenderMode::Toon => {
+            let text = toon::to_toon(cs)?;
             writeln!(out, "{text}")?;
             Ok(())
         }
