@@ -6,6 +6,7 @@ mod app;
 mod args;
 mod config_load;
 mod exit;
+mod pager;
 
 use clap::Parser as _;
 

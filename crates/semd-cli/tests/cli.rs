@@ -817,6 +817,20 @@ fn side_by_side_is_the_default() {
 }
 
 #[test]
+fn no_pager_flag_keeps_streaming_output() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--no-pager"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(!out.is_empty());
+}
+
+#[test]
 fn no_side_by_side_restores_unified_hunks() {
     let t = TestRepo::init();
     t.write("lib.rs", "fn f() {\n    let x = 1;\n}\n");

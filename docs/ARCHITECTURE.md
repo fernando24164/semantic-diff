@@ -787,6 +787,10 @@ only), `mono` (no ANSI; ASCII tags `[+]`, `[-]`, `[~]`, `[>]`, `[r]`, `[x]`). `N
   with a `│` separator.
 - Side-by-side shows only changed bodies/hunks, not the whole file.
 - Word-level highlight uses `similar::TextDiff::from_words` on paired changed lines.
+- Human output longer than the terminal opens in a built-in alternate-screen pager when both
+  stdout and stdin are TTYs. Keys: `q`/`Ctrl-D`/`Ctrl-C` quit, arrows or `j`/`k` scroll,
+  `PageUp`/`PageDown`/`b`/`space`/`f` page, `g`/`G` jump, `/` searches (smart case) and
+  `n`/`N` repeat. `--no-pager` and all non-TTY output bypass it; JSON is never paged.
 
 ### 7.4 JSON
 
@@ -997,6 +1001,7 @@ license check, and an entry here.
 | `anstyle` / `anstream` | Typed styles + automatic TTY stripping | `owo-colors` (no auto strip) | MIT/Apache-2.0 |
 | `unicode-width` | Correct alignment | `unicode-display-width` | MIT/Apache-2.0 |
 | `terminal_size` | Width detection | `crossterm` (heavy) | MIT/Apache-2.0 |
+| `crossterm` | Raw-mode key events for the built-in pager | `termion`, hand-rolled termios (unsafe) | MIT |
 | `ureq` + rustls | Small blocking HTTP for GitHub | `reqwest` (heavy), `octocrab` (opinionated) | MIT/Apache-2.0 |
 | `postcard` + `zstd` | Compact parse cache (M8) | `bincode`, `redb` | MIT/Apache-2.0 |
 | `fd-lock` | Advisory locks for clone/parse cache | `fs2`, lock-by-create | MIT/Apache-2.0 |
