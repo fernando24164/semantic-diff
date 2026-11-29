@@ -209,7 +209,7 @@ fn file_lines(file: &FileChange, opts: &RenderOptions, styler: &Styler) -> Vec<S
     };
     for delta in file.symbols.iter().take(limit) {
         out.push(symbol_row(delta, styler, opts.width));
-        if opts.side_by_side {
+        if opts.side_by_side && !opts.summary_only {
             out.extend(symbol_detail(
                 file,
                 delta,
@@ -230,6 +230,9 @@ fn file_lines(file: &FileChange, opts: &RenderOptions, styler: &Styler) -> Vec<S
     }
 
     for hunk in loose_hunks(file) {
+        if opts.summary_only {
+            break;
+        }
         let inner = opts.width.saturating_sub(2);
         if opts.side_by_side {
             out.extend(

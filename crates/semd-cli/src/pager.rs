@@ -366,11 +366,12 @@ pub fn run<F>(
     rerender: F,
 ) -> io::Result<()>
 where
-    F: Fn(usize) -> String,
+    F: Fn(usize, bool) -> String,
 {
     let mut viewer = Viewer::new(text, height.saturating_sub(1));
     let mut mode = Mode::Normal;
     let mut show_explorer = false;
+    let mut collapsed = false;
     let mut width = width.max(1);
     let _guard = Screen::enter()?;
     loop {
@@ -387,8 +388,13 @@ where
                 } else {
                     "  m open folder explorer"
                 };
+                let collapse_hint = if collapsed {
+                    "  c expand diff"
+                } else {
+                    "  c collapse diff"
+                };
                 format!(
-                    " {}/{}  q quit  j/k scroll  / search{hint}{explorer_hint}",
+                    " {}/{}  q quit  j/k scroll  / search{hint}{explorer_hint}{collapse_hint}",
                     viewer.top + 1,
                     viewer.len().max(1)
                 )
@@ -407,7 +413,10 @@ where
         if let Event::Resize(w, h) = event {
             width = (w as usize).max(1);
             viewer.set_height((h as usize).saturating_sub(1));
-            viewer.set_text(&rerender(content_width(width, show_explorer, explorer)));
+            viewer.set_text(&rerender(
+                content_width(width, show_explorer, explorer),
+                collapsed,
+            ));
             continue;
         }
         let Event::Key(key) = event else {
@@ -460,7 +469,17 @@ where
                 }
                 KeyCode::Char('m') if !explorer.is_empty() => {
                     show_explorer = !show_explorer;
-                    viewer.set_text(&rerender(content_width(width, show_explorer, explorer)));
+                    viewer.set_text(&rerender(
+                        content_width(width, show_explorer, explorer),
+                        collapsed,
+                    ));
+                }
+                KeyCode::Char('c') => {
+                    collapsed = !collapsed;
+                    viewer.set_text(&rerender(
+                        content_width(width, show_explorer, explorer),
+                        collapsed,
+                    ));
                 }
                 KeyCode::Esc => viewer.clear_search(),
                 _ => {}
