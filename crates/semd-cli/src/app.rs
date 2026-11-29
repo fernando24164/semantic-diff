@@ -56,6 +56,9 @@ fn run_diff(args: DiffArgs) -> i32 {
     if args.legend && args.no_legend {
         return fail("cannot combine --legend with --no-legend");
     }
+    if let Err(e) = configure_jobs(args.jobs) {
+        return fail(&e);
+    }
 
     let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let repo = match Repo::discover(&cwd) {
@@ -113,13 +116,19 @@ fn run_diff(args: DiffArgs) -> i32 {
             new_text,
         });
     }
-    let changeset = semd_analyze::analyze(
+    let cache = if args.no_cache {
+        None
+    } else {
+        semd_parse::ParseCache::open_default()
+    };
+    let changeset = semd_analyze::analyze_with_cache(
         semd_analyze::RawDiff {
             base: resolved.base_rev,
             head: resolved.head_rev,
             files: inputs,
         },
         &config,
+        cache.as_ref(),
     );
 
     let stdout_is_tty = std::io::stdout().is_terminal();
@@ -249,6 +258,23 @@ fn resolve_mode(args: &DiffArgs) -> Result<RenderMode, String> {
     })
 }
 
+/// Configure rayon's global pool for `--jobs`. Without the flag rayon
+/// already honors `RAYON_NUM_THREADS`.
+fn configure_jobs(jobs: Option<usize>) -> Result<(), String> {
+    let Some(jobs) = jobs else {
+        return Ok(());
+    };
+    if jobs == 0 {
+        return Err("--jobs must be at least 1".into());
+    }
+    // A second call only happens in tests that invoke `run` repeatedly;
+    // the existing pool is fine in that case.
+    let _ = rayon::ThreadPoolBuilder::new()
+        .num_threads(jobs)
+        .build_global();
+    Ok(())
+}
+
 fn stdout_tty_width() -> Option<usize> {
     terminal_size::terminal_size().map(|(w, _)| w.0 as usize)
 }
@@ -295,6 +321,7 @@ fn extract_symbol_file<'a>(
     language: semd_parse::Language,
     remaining: &mut usize,
     config: &semd_core::AnalysisConfig,
+    cache: Option<&semd_parse::ParseCache>,
 ) -> SymbolFile<'a> {
     let skipped = match entry.skip {
         Some(skip) => Some(tree_skip_reason(skip).to_owned()),
@@ -311,11 +338,12 @@ fn extract_symbol_file<'a>(
         };
     }
     let text = String::from_utf8_lossy(entry.bytes.as_deref().unwrap_or_default());
-    let (mut symbols, mut skipped) = match semd_parse::extract_file(&entry.path, &text) {
-        Ok(Some(parsed)) => (parsed.symbols, None),
-        Ok(None) => (Vec::new(), None),
-        Err(e) => (Vec::new(), Some(format!("parse error: {e}"))),
-    };
+    let (mut symbols, mut skipped) =
+        match semd_parse::extract_file_cached(&entry.path, &text, Some(&entry.blob), cache) {
+            Ok(Some(parsed)) => (parsed.symbols, None),
+            Ok(None) => (Vec::new(), None),
+            Err(e) => (Vec::new(), Some(format!("parse error: {e}"))),
+        };
     let keep = (*remaining).min(config.max_symbols_per_file);
     if symbols.len() > keep {
         symbols.truncate(keep);
@@ -379,6 +407,7 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
     // Lock stdout once and turn a closed pipe (`| head`) into a clean exit
     // instead of `println!` panicking. JSON is written one borrowed file at a
     // time, so neither a Value tree nor the whole output is held in memory.
+    let cache = semd_parse::ParseCache::open_default();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     let mut remaining = config.max_total_symbols;
@@ -394,7 +423,8 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
             let Some(language) = semd_parse::detect_language(&entry.path) else {
                 continue;
             };
-            let file = extract_symbol_file(&entry, language, &mut remaining, &config);
+            let file =
+                extract_symbol_file(&entry, language, &mut remaining, &config, cache.as_ref());
             if args.json {
                 pretty.clear();
                 serde_json::to_writer_pretty(&mut pretty, &file).map_err(std::io::Error::other)?;
@@ -469,7 +499,13 @@ mod tests {
         };
         let entry = entry("lib.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
         let mut remaining = 10;
-        let file = extract_symbol_file(&entry, semd_parse::Language::Rust, &mut remaining, &config);
+        let file = extract_symbol_file(
+            &entry,
+            semd_parse::Language::Rust,
+            &mut remaining,
+            &config,
+            None,
+        );
         assert_eq!(file.symbols.len(), 2);
         assert_eq!(remaining, 8);
         assert_eq!(file.skipped.as_deref(), Some("symbol_limit"));
@@ -480,12 +516,24 @@ mod tests {
         let config = semd_core::AnalysisConfig::default();
         let entry = entry("lib.rs", "fn a() {}\nfn b() {}\nfn c() {}\n");
         let mut remaining = 2;
-        let file = extract_symbol_file(&entry, semd_parse::Language::Rust, &mut remaining, &config);
+        let file = extract_symbol_file(
+            &entry,
+            semd_parse::Language::Rust,
+            &mut remaining,
+            &config,
+            None,
+        );
         assert_eq!(file.symbols.len(), 2);
         assert_eq!(remaining, 0);
         assert_eq!(file.skipped.as_deref(), Some("total_symbol_budget"));
 
-        let file = extract_symbol_file(&entry, semd_parse::Language::Rust, &mut remaining, &config);
+        let file = extract_symbol_file(
+            &entry,
+            semd_parse::Language::Rust,
+            &mut remaining,
+            &config,
+            None,
+        );
         assert!(file.symbols.is_empty());
         assert_eq!(remaining, 0);
         assert_eq!(file.skipped.as_deref(), Some("total_symbol_budget"));
@@ -496,14 +544,24 @@ mod tests {
         let config = semd_core::AnalysisConfig::default();
         let mut remaining = 3;
         let first = entry("a.rs", "fn a1() {}\nfn a2() {}\n");
-        let first =
-            extract_symbol_file(&first, semd_parse::Language::Rust, &mut remaining, &config);
+        let first = extract_symbol_file(
+            &first,
+            semd_parse::Language::Rust,
+            &mut remaining,
+            &config,
+            None,
+        );
         assert_eq!(first.symbols.len(), 2);
         assert_eq!(remaining, 1);
 
         let second = entry("b.rs", "fn b1() {}\nfn b2() {}\n");
-        let second =
-            extract_symbol_file(&second, semd_parse::Language::Rust, &mut remaining, &config);
+        let second = extract_symbol_file(
+            &second,
+            semd_parse::Language::Rust,
+            &mut remaining,
+            &config,
+            None,
+        );
         assert_eq!(second.symbols.len(), 1);
         assert_eq!(remaining, 0);
         assert_eq!(second.skipped.as_deref(), Some("total_symbol_budget"));

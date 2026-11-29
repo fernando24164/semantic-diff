@@ -16,8 +16,12 @@ tree-sitter-go.workspace = true
 blake3.workspace = true
 xxhash-rust.workspace = true
 thiserror.workspace = true
+serde.workspace = true
+postcard.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
 semd-core = { path = "../semd-core" }
 semd-testkit = { path = "../semd-testkit" }
 serde_json.workspace = true
+tempfile.workspace = true

@@ -15,4 +15,4 @@ mod refactor;
 pub mod similarity;
 pub mod symbols;
 
-pub use pipeline::{analyze, FileInput, RawDiff};
+pub use pipeline::{analyze, analyze_with_cache, FileInput, RawDiff};

@@ -20,6 +20,7 @@ anstream.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 terminal_size.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 semd-testkit = { path = "../semd-testkit" }

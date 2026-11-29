@@ -36,11 +36,9 @@ pub fn extract(text: &str) -> Result<ParsedFile, ParseError> {
         Ok(q) => q,
         Err(e) => return Err(ParseError::Query(e.clone())),
     };
-    let mut parser = tree_sitter::Parser::new();
-    parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
-        .map_err(|_| ParseError::Language)?;
-    let tree = parser.parse(text, None).ok_or(ParseError::ParseFailed)?;
+    let tree = crate::with_parser(tree_sitter_rust::LANGUAGE.into(), |parser| {
+        parser.parse(text, None).ok_or(ParseError::ParseFailed)
+    })?;
     let bytes = text.as_bytes();
     let root = tree.root_node();
 

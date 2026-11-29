@@ -27,6 +27,7 @@ pub fn prepare(
     old_text: Option<String>,
     new_text: Option<String>,
     config: &semd_core::AnalysisConfig,
+    cache: Option<&semd_parse::ParseCache>,
 ) -> FileWork {
     let old_path = change.old.as_ref().map(|r| r.path.clone());
     let new_path = change.new.as_ref().map(|r| r.path.clone());
@@ -110,17 +111,28 @@ pub fn prepare(
     }
     change.language = Some(language);
 
+    let old_blob = change.old.as_ref().map(|r| r.blob);
+    let new_blob = change.new.as_ref().map(|r| r.blob);
     let mut old = None;
     let mut new = None;
     if let (Some(path), Some(text)) = (old_path.as_ref(), old_text.as_ref()) {
-        match semd_parse::extract_file(path, text) {
+        match semd_parse::extract_file_cached(path, text, old_blob.as_ref(), cache) {
             Ok(Some(parsed)) => old = capped(parsed, &mut change, config),
             Ok(None) => {}
             Err(e) => return failed(change, old_path, new_path, format!("parse error: {e}")),
         }
     }
-    if let (Some(path), Some(text)) = (new_path.as_ref(), new_text.as_ref()) {
-        match semd_parse::extract_file(path, text) {
+    // Same blob and language (rename/mode change without edits): reuse the
+    // old symbol table instead of parsing identical bytes twice.
+    let same_source = old.is_some()
+        && old_blob.is_some()
+        && old_blob == new_blob
+        && old_path.as_ref().and_then(semd_parse::detect_language)
+            == new_path.as_ref().and_then(semd_parse::detect_language);
+    if same_source {
+        new = old.clone();
+    } else if let (Some(path), Some(text)) = (new_path.as_ref(), new_text.as_ref()) {
+        match semd_parse::extract_file_cached(path, text, new_blob.as_ref(), cache) {
             Ok(Some(parsed)) => new = capped(parsed, &mut change, config),
             Ok(None) => {}
             Err(e) => return failed(change, old_path, new_path, format!("parse error: {e}")),
@@ -279,6 +291,7 @@ mod tests {
             Some("version https://git-lfs/spec/v1\noid sha256:abc\n".into()),
             Some("version https://git-lfs/spec/v1\noid sha256:def\n".into()),
             &AnalysisConfig::default(),
+            None,
         );
         assert!(matches!(
             work.change.analysis,
@@ -297,6 +310,7 @@ mod tests {
             Some("hello\n".into()),
             Some("hello world\n".into()),
             &AnalysisConfig::default(),
+            None,
         );
         assert!(matches!(
             work.change.analysis,
@@ -315,6 +329,7 @@ mod tests {
             Some("fn f() {}\n".into()),
             Some("fn f() {}\n".into()),
             &AnalysisConfig::default(),
+            None,
         );
         assert!(matches!(work.change.analysis, AnalysisState::Analyzed));
         assert_eq!(work.change.language, Some(LanguageId::Rust));
@@ -333,6 +348,7 @@ mod tests {
             Some("fn f() {}\n".into()),
             Some("fn f() {}\n".into()),
             &config,
+            None,
         );
         assert!(matches!(
             work.change.analysis,
@@ -352,7 +368,7 @@ mod tests {
         };
         let src = "pub mod outer {\n    pub mod inner {\n        pub fn f() {}\n    }\n}\n";
         let change = file_change(Some("src/lib.rs"), Some("src/lib.rs"));
-        let work = prepare(change, Some(src.into()), Some(src.into()), &config);
+        let work = prepare(change, Some(src.into()), Some(src.into()), &config, None);
         assert!(matches!(
             work.change.analysis,
             AnalysisState::Skipped {

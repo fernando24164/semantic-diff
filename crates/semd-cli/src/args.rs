@@ -4,9 +4,9 @@
 //! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
 //! `--context`, `--no-renames`, `--exit-code`, `--side-by-side`,
 //! `--sort`, `--only`, `--min-confidence`, `--expanded`, `--legend`,
-//! `semd symbols` (debug, unstable output). Deferred: `pr`, `compare`,
-//! `completions` (stubs that fail cleanly with exit 2), config-file flags
-//! (M9), `--jobs`, `--no-cache`.
+//! `--jobs`, `--no-cache`, `semd symbols` (debug, unstable output).
+//! Deferred: `pr`, `compare`, `completions` (stubs that fail cleanly with
+//! exit 2), config-file flags (M9).
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
@@ -150,6 +150,14 @@ pub struct DiffArgs {
     /// Files in other languages are shown raw.
     #[arg(long)]
     pub lang: Option<String>,
+
+    /// Parsing threads (default: rayon's, honoring RAYON_NUM_THREADS).
+    #[arg(long)]
+    pub jobs: Option<usize>,
+
+    /// Disable the on-disk symbol parse cache.
+    #[arg(long)]
+    pub no_cache: bool,
 
     /// Exit 1 when any change is present.
     #[arg(long)]
