@@ -190,7 +190,7 @@ fn run_diff(args: DiffArgs) -> i32 {
         if let Some(height) = height.filter(|&height| height >= 2 && lines > height) {
             let page_width = stdout_tty_width().map_or(width, |w| w.min(width));
             let text = String::from_utf8_lossy(&buf);
-            let minimap = crate::pager::Minimap::new(
+            let explorer = crate::pager::FolderExplorer::new(
                 &changeset,
                 semd_render::theme::Styler::new(opts.theme, color_enabled),
             );
@@ -202,7 +202,7 @@ fn run_diff(args: DiffArgs) -> i32 {
                 let _ = semd_render::render(&changeset, &page_opts, &mut out);
                 String::from_utf8_lossy(&buf).into_owned()
             };
-            match crate::pager::run(&text, page_width, height, &minimap, render_at) {
+            match crate::pager::run(&text, page_width, height, &explorer, render_at) {
                 Ok(()) => {}
                 Err(_) => {
                     if let Err(e) = write_stdout(&buf) {

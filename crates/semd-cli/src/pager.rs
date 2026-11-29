@@ -2,8 +2,9 @@
 //!
 //! Keys: `q` / `Ctrl-D` / `Ctrl-C` quit, arrows or `j`/`k` scroll,
 //! `PageUp`/`PageDown`/`b`/`space` page, `g`/`G` jump, `/` searches
-//! (case-insensitive unless the query contains uppercase), `n`/`N` repeat.
-//! The terminal is restored on every normal exit, including `Drop`.
+//! (case-insensitive unless the query contains uppercase), `n`/`N` repeat,
+//! `m` toggles the open folder explorer. The terminal is restored on every
+//! normal exit, including `Drop`.
 
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -24,9 +25,10 @@ enum Direction {
     Backward,
 }
 
-/// Folder tree of changed files, coloured by file status. `m` toggles it.
+/// Open folder explorer: a tree of changed files coloured by status.
+/// `m` opens/closes it.
 #[derive(Debug)]
-pub(crate) struct Minimap {
+pub(crate) struct FolderExplorer {
     rows: Vec<String>,
     max_width: usize,
 }
@@ -37,7 +39,7 @@ struct MapNode {
     files: Vec<(String, FileStatus)>,
 }
 
-impl Minimap {
+impl FolderExplorer {
     pub(crate) fn new(changeset: &ChangeSet, styler: Styler) -> Self {
         let mut root = MapNode::default();
         for file in &changeset.files {
@@ -144,7 +146,7 @@ impl Viewer {
         }
     }
 
-    /// Replace the rendered text after a resize or minimap toggle, keeping
+    /// Replace the rendered text after a resize or explorer toggle, keeping
     /// the scroll position and active search.
     fn set_text(&mut self, text: &str) {
         self.lines = text.lines().map(str::to_owned).collect();
@@ -344,23 +346,23 @@ enum Mode {
     Search(String),
 }
 
-/// Content width left after the minimap panel and its separator.
-fn content_width(width: usize, show_map: bool, minimap: &Minimap) -> usize {
-    if show_map && !minimap.is_empty() {
-        width.saturating_sub(minimap.panel_width(width) + 1).max(1)
+/// Content width left after the explorer panel and its separator.
+fn content_width(width: usize, show_explorer: bool, explorer: &FolderExplorer) -> usize {
+    if show_explorer && !explorer.is_empty() {
+        width.saturating_sub(explorer.panel_width(width) + 1).max(1)
     } else {
         width
     }
 }
 
 /// Show `text` in an alternate-screen pager sized to the terminal.
-/// `rerender` is called with the content width after a resize or minimap
+/// `rerender` is called with the content width after a resize or explorer
 /// toggle so the diff reflows instead of being clipped.
 pub fn run<F>(
     text: &str,
     width: usize,
     height: usize,
-    minimap: &Minimap,
+    explorer: &FolderExplorer,
     rerender: F,
 ) -> io::Result<()>
 where
@@ -368,7 +370,7 @@ where
 {
     let mut viewer = Viewer::new(text, height.saturating_sub(1));
     let mut mode = Mode::Normal;
-    let mut show_map = false;
+    let mut show_explorer = false;
     let mut width = width.max(1);
     let _guard = Screen::enter()?;
     loop {
@@ -378,15 +380,15 @@ where
                     Some(search) => format!("  /{}  n/N next/prev  Esc clear", search.query),
                     None => String::new(),
                 };
-                let map_hint = if minimap.is_empty() {
+                let explorer_hint = if explorer.is_empty() {
                     ""
-                } else if show_map {
-                    "  m hide map"
+                } else if show_explorer {
+                    "  m close folder explorer"
                 } else {
-                    "  m map"
+                    "  m open folder explorer"
                 };
                 format!(
-                    " {}/{}  q quit  j/k scroll  / search{hint}{map_hint}",
+                    " {}/{}  q quit  j/k scroll  / search{hint}{explorer_hint}",
                     viewer.top + 1,
                     viewer.len().max(1)
                 )
@@ -395,8 +397,8 @@ where
         };
         draw(
             &viewer,
-            minimap,
-            show_map,
+            explorer,
+            show_explorer,
             &status,
             width,
             matches!(mode, Mode::Search(_)),
@@ -405,7 +407,7 @@ where
         if let Event::Resize(w, h) = event {
             width = (w as usize).max(1);
             viewer.set_height((h as usize).saturating_sub(1));
-            viewer.set_text(&rerender(content_width(width, show_map, minimap)));
+            viewer.set_text(&rerender(content_width(width, show_explorer, explorer)));
             continue;
         }
         let Event::Key(key) = event else {
@@ -456,9 +458,9 @@ where
                 KeyCode::Char('N') => {
                     viewer.repeat(true);
                 }
-                KeyCode::Char('m') if !minimap.is_empty() => {
-                    show_map = !show_map;
-                    viewer.set_text(&rerender(content_width(width, show_map, minimap)));
+                KeyCode::Char('m') if !explorer.is_empty() => {
+                    show_explorer = !show_explorer;
+                    viewer.set_text(&rerender(content_width(width, show_explorer, explorer)));
                 }
                 KeyCode::Esc => viewer.clear_search(),
                 _ => {}
@@ -469,16 +471,16 @@ where
 
 fn draw(
     viewer: &Viewer,
-    minimap: &Minimap,
-    show_map: bool,
+    explorer: &FolderExplorer,
+    show_explorer: bool,
     status: &str,
     width: usize,
     show_cursor: bool,
 ) -> io::Result<()> {
-    let panel = show_map && !minimap.is_empty();
-    let content = content_width(width, show_map, minimap);
-    let panel_width = minimap.panel_width(width);
-    let map_rows = if panel { minimap.view(viewer) } else { &[] };
+    let panel = show_explorer && !explorer.is_empty();
+    let content = content_width(width, show_explorer, explorer);
+    let panel_width = explorer.panel_width(width);
+    let explorer_rows = if panel { explorer.view(viewer) } else { &[] };
     let mut out = io::stdout();
     queue!(
         out,
@@ -495,7 +497,7 @@ fn draw(
             .unwrap_or_default();
         let left = fit_to_width(&left, content);
         let rendered = if panel {
-            let map_line = map_rows
+            let map_line = explorer_rows
                 .get(row)
                 .map(|row| truncate_to_width(row, panel_width))
                 .unwrap_or_default();
@@ -720,16 +722,16 @@ mod tests {
     }
 
     #[test]
-    fn minimap_groups_files_by_folder_with_status_markers() {
+    fn explorer_groups_files_by_folder_with_status_markers() {
         let cs = changeset(vec![
             change("src/auth/login.rs", FileStatus::Added),
             change("src/auth/logout.rs", FileStatus::Deleted),
             change("src/main.rs", FileStatus::Modified),
             change("README.md", FileStatus::Modified),
         ]);
-        let map = Minimap::new(&cs, Styler::new(Theme::Mono, false));
+        let explorer = FolderExplorer::new(&cs, Styler::new(Theme::Mono, false));
         assert_eq!(
-            map.rows,
+            explorer.rows,
             [
                 "src/",
                 "  auth/",
@@ -739,22 +741,22 @@ mod tests {
                 "~ README.md",
             ]
         );
-        assert!(map.rows.iter().all(|row| !row.contains('\x1b')));
+        assert!(explorer.rows.iter().all(|row| !row.contains('\x1b')));
     }
 
     #[test]
-    fn minimap_colors_rows_when_the_theme_allows_it() {
+    fn explorer_colors_rows_when_the_theme_allows_it() {
         let cs = changeset(vec![
             change("src/added.rs", FileStatus::Added),
             change("src/gone.rs", FileStatus::Deleted),
         ]);
-        let map = Minimap::new(&cs, Styler::new(Theme::Default, true));
-        let added = map
+        let explorer = FolderExplorer::new(&cs, Styler::new(Theme::Default, true));
+        let added = explorer
             .rows
             .iter()
             .find(|row| row.contains("added.rs"))
             .expect("added row");
-        let deleted = map
+        let deleted = explorer
             .rows
             .iter()
             .find(|row| row.contains("gone.rs"))
@@ -765,33 +767,33 @@ mod tests {
     }
 
     #[test]
-    fn minimap_panel_leaves_room_for_the_diff() {
+    fn explorer_panel_leaves_room_for_the_diff() {
         let cs = changeset(vec![change(
             "a/very/long/path/module.rs",
             FileStatus::Modified,
         )]);
-        let map = Minimap::new(&cs, Styler::new(Theme::Mono, false));
+        let explorer = FolderExplorer::new(&cs, Styler::new(Theme::Mono, false));
         for width in [60, 80, 100, 200] {
-            let panel = map.panel_width(width);
+            let panel = explorer.panel_width(width);
             assert!(panel >= 12 && panel < width, "width {width}: {panel}");
             assert!(
-                content_width(width, true, &map) >= 16,
+                content_width(width, true, &explorer) >= 16,
                 "width {width} leaves no diff"
             );
         }
     }
 
     #[test]
-    fn minimap_view_follows_the_document() {
+    fn explorer_view_follows_the_document() {
         let files = (0..100)
             .map(|i| change(&format!("src/file_{i:03}.rs"), FileStatus::Modified))
             .collect();
-        let map = Minimap::new(&changeset(files), Styler::new(Theme::Mono, false));
+        let explorer = FolderExplorer::new(&changeset(files), Styler::new(Theme::Mono, false));
         let mut v = viewer(1000, 10);
-        let start = map.view(&v).first().cloned();
+        let start = explorer.view(&v).first().cloned();
         v.end();
-        let end = map.view(&v).last().cloned();
-        assert_eq!(map.view(&v).len(), 10);
+        let end = explorer.view(&v).last().cloned();
+        assert_eq!(explorer.view(&v).len(), 10);
         assert_ne!(start, end, "map scrolls with the diff");
         assert!(end.unwrap_or_default().contains("file_099.rs"));
     }
