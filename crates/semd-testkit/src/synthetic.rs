@@ -5,10 +5,15 @@
 
 /// One modified file: old and new source plus content-hash blob ids.
 pub struct SyntheticFile {
+    /// Repo-relative path (`.rs`, so the parser is exercised).
     pub path: String,
+    /// Base-side source.
     pub old_text: String,
+    /// Head-side source (one body edit, one rename).
     pub new_text: String,
+    /// Cache key for `old_text`.
     pub old_blob: [u8; 20],
+    /// Cache key for `new_text`.
     pub new_blob: [u8; 20],
 }
 
