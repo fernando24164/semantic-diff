@@ -5,14 +5,20 @@
 //! - `cargo xtask fixtures` — rebuild every `fixtures/*/*` case with two
 //!   commits and compare the real binary's `--json` (subset) and mono raw
 //!   output (byte-exact) against `facts.json` / `stdout.txt`.
-//! - `cargo xtask bench` — stub until M8.
+//! - `cargo xtask bench` — cold/warm parse-cache table over synthetic files.
 
 #![forbid(unsafe_code)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Instant;
 
-use semd_testkit::{assert_subset, load_facts, load_stdout, materialize};
+use semd_analyze::{analyze_with_cache, FileInput, RawDiff};
+use semd_core::{
+    AnalysisConfig, AnalysisState, BlobId, DiffLine, DiffLineKind, FileChange, FileRef, FileStatus,
+    Hunk, RepoPath, Revision,
+};
+use semd_testkit::{assert_subset, load_facts, load_stdout, materialize, synthetic_files};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -103,9 +109,140 @@ fn test() -> i32 {
     run("cargo", &["test", "--workspace"], &workspace_root())
 }
 
+/// Cold vs warm parse-cache timings. Synthetic in-memory files, so the
+/// numbers cover parsing + matching, not git ingestion. Soft gate: warns
+/// (but succeeds) when the warm cache is not at least 1.5x faster.
 fn bench() -> i32 {
-    println!("xtask bench: criterion benchmarks arrive in M8");
+    let config = AnalysisConfig::default();
+    println!(
+        "{:>6}  {:>8}  {:>10}  {:>10}  {:>8}",
+        "files", "lines", "cold", "warm", "speedup"
+    );
+    let mut slow = false;
+    for (files, functions) in [(100usize, 6usize), (1_000, 6), (5_000, 6)] {
+        let synthetic = synthetic_files(files, functions);
+        let lines: usize = synthetic.iter().map(|f| f.new_text.lines().count()).sum();
+
+        let cache_dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(e) => {
+                eprintln!("xtask bench: cannot create temp dir: {e}");
+                return 1;
+            }
+        };
+        let cache = match semd_parse::ParseCache::open_at(cache_dir.path().to_path_buf()) {
+            Ok(cache) => cache,
+            Err(e) => {
+                eprintln!("xtask bench: cannot open cache: {e}");
+                return 1;
+            }
+        };
+
+        let cold_diff = build_diff(&synthetic);
+        let start = Instant::now();
+        let cold_set = analyze_with_cache(cold_diff, &config, Some(&cache));
+        let cold = start.elapsed();
+
+        // Warm-up populates whatever the cold pass did not, then measure.
+        let _ = analyze_with_cache(build_diff(&synthetic), &config, Some(&cache));
+        let warm_diff = build_diff(&synthetic);
+        let start = Instant::now();
+        let warm_set = analyze_with_cache(warm_diff, &config, Some(&cache));
+        let warm = start.elapsed();
+
+        assert_eq!(cold_set.files.len(), warm_set.files.len());
+        let speedup = cold.as_secs_f64() / warm.as_secs_f64();
+        println!(
+            "{:>6}  {:>8}  {:>8.1}ms  {:>8.1}ms  {:>7.2}x",
+            files,
+            lines,
+            cold.as_secs_f64() * 1000.0,
+            warm.as_secs_f64() * 1000.0,
+            speedup
+        );
+        if speedup < 1.5 {
+            slow = true;
+            eprintln!(
+                "xtask bench: warning: warm run on {files} files is only {speedup:.2}x faster"
+            );
+        }
+    }
+    if slow {
+        println!("xtask bench: soft gate WARN (warm target is 2x; see ARCHITECTURE §11)");
+    } else {
+        println!("xtask bench: soft gate PASS (warm >= 1.5x)");
+    }
     0
+}
+
+fn build_diff(files: &[semd_testkit::SyntheticFile]) -> RawDiff {
+    let inputs = files
+        .iter()
+        .map(|file| {
+            let old = file_ref(&file.path, file.old_blob, &file.old_text);
+            let new = file_ref(&file.path, file.new_blob, &file.new_text);
+            FileInput {
+                change: FileChange {
+                    old: Some(old),
+                    new: Some(new),
+                    status: FileStatus::Modified,
+                    language: None,
+                    analysis: AnalysisState::Analyzed,
+                    hunks: vec![one_line_hunk()],
+                    symbols: Vec::new(),
+                    block_moves: Vec::new(),
+                    warnings: Vec::new(),
+                },
+                old_text: Some(file.old_text.clone()),
+                new_text: Some(file.new_text.clone()),
+            }
+        })
+        .collect();
+    RawDiff {
+        base: Revision {
+            spec: "base".into(),
+            commit: None,
+            label: "base".into(),
+        },
+        head: Revision {
+            spec: "head".into(),
+            commit: None,
+            label: "head".into(),
+        },
+        files: inputs,
+    }
+}
+
+fn file_ref(path: &str, blob: [u8; 20], text: &str) -> FileRef {
+    FileRef {
+        path: RepoPath::new(path),
+        blob: BlobId(blob),
+        byte_len: text.len() as u64,
+        line_count: text.lines().count() as u32,
+    }
+}
+
+fn one_line_hunk() -> Hunk {
+    Hunk {
+        old_start: 1,
+        old_lines: 1,
+        new_start: 1,
+        new_lines: 1,
+        lines: vec![
+            DiffLine {
+                kind: DiffLineKind::Removed,
+                old_lineno: Some(1),
+                new_lineno: None,
+                text: "    let doubled = value.wrapping_mul(2);".into(),
+            },
+            DiffLine {
+                kind: DiffLineKind::Added,
+                old_lineno: None,
+                new_lineno: Some(1),
+                text: "    let doubled = value.wrapping_mul(3);".into(),
+            },
+        ],
+    }
 }
 
 /// Rebuild every matching fixture and compare binary output.

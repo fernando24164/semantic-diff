@@ -84,11 +84,11 @@ known subcommand or flag, it is treated as `REVSPEC`.
 | `--config <PATH>` | — | M9+: explicit config file. |
 | `--no-config` | — | M9+: ignore config files. |
 | `--cache-dir <PATH>` | — | M9+: cache location. |
-| `--no-cache` | — | M8+: disable the parse cache. |
-| `--jobs <N>` | — | M8+: parallelism for parsing. |
+| `--no-cache` | off | Disable the on-disk symbol parse cache. |
+| `--jobs <N>` | rayon default | Parallelism for parsing (must be ≥ 1). |
 | `--exit-code` | off | Exit 1 when any change is present. |
 
-Flags marked M8+/M9+ are not implemented yet; the current binary rejects them.
+Flags marked M9+ are not implemented yet; the current binary rejects them.
 
 ### Examples
 
@@ -378,6 +378,7 @@ hiding changed files is dangerous in review.
 | `SEMD_CONFIG` | M9+: config path (lower precedence than `--config`). |
 | `SEMD_CACHE_DIR` | M9+: cache root override. |
 | `SEMD_THEME` | M9+: default theme override. |
+| `RAYON_NUM_THREADS` | Parsing threads when `--jobs` is absent. |
 | `GITHUB_TOKEN`, `GH_TOKEN` | GitHub API auth. |
 
 Variables marked M9+ are not read yet.

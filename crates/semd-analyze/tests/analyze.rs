@@ -1,6 +1,6 @@
 //! End-to-end matching over real repositories (parse → match → deltas).
 
-use semd_analyze::{analyze, FileInput, RawDiff};
+use semd_analyze::{analyze, analyze_with_cache, FileInput, RawDiff};
 use semd_core::{AnalysisConfig, ChangeSet, Revision};
 use semd_git::{DiffRequest, Repo, Target};
 use semd_testkit::TestRepo;
@@ -14,6 +14,16 @@ fn analyze_range_with_config(
     base: &str,
     head: &str,
     config: &AnalysisConfig,
+) -> ChangeSet {
+    analyze_range_with_cache(t, base, head, config, None)
+}
+
+fn analyze_range_with_cache(
+    t: &TestRepo,
+    base: &str,
+    head: &str,
+    config: &AnalysisConfig,
+    cache: Option<&semd_parse::ParseCache>,
 ) -> ChangeSet {
     let repo = Repo::discover(t.path()).expect("discover");
     let base_id: semd_core::CommitId = base.parse().unwrap();
@@ -38,7 +48,7 @@ fn analyze_range_with_config(
             }
         })
         .collect();
-    analyze(
+    analyze_with_cache(
         RawDiff {
             base: Revision {
                 spec: base.into(),
@@ -53,6 +63,7 @@ fn analyze_range_with_config(
             files,
         },
         config,
+        cache,
     )
 }
 
@@ -613,4 +624,34 @@ fn total_symbol_budget_truncates_deterministically() {
         .filter(|w| w.message == "symbol table truncated (total budget)")
         .count();
     assert_eq!(truncated, 1, "one file warns: {cs:?}");
+}
+
+#[test]
+fn parse_cache_does_not_change_results() {
+    let t = TestRepo::init();
+    t.write(
+        "src/auth.rs",
+        "pub fn parse_jwt(token: &str) -> u32 {\n    validate(token);\n    1\n}\nfn validate(_t: &str) {}\n",
+    );
+    let base = t.commit("base");
+    t.write(
+        "src/auth.rs",
+        "pub fn parse_token(token: &str) -> u32 {\n    validate(token);\n    2\n}\nfn validate(_t: &str) {}\n",
+    );
+    t.write(
+        "src/session.rs",
+        "pub fn refresh(value: u32) -> u32 {\n    value.wrapping_add(1)\n}\n",
+    );
+    let head = t.commit("head");
+
+    let uncached = analyze_range(&t, &base, &head);
+    let dir = tempfile::tempdir().unwrap();
+    let cache = semd_parse::ParseCache::open_at(dir.path().to_path_buf()).unwrap();
+    let config = AnalysisConfig::default();
+    let cold = analyze_range_with_cache(&t, &base, &head, &config, Some(&cache));
+    let warm = analyze_range_with_cache(&t, &base, &head, &config, Some(&cache));
+
+    let uncached = serde_json::to_value(&uncached).unwrap();
+    assert_eq!(serde_json::to_value(&cold).unwrap(), uncached);
+    assert_eq!(serde_json::to_value(&warm).unwrap(), uncached);
 }

@@ -9,7 +9,9 @@ pub mod ansi;
 pub mod assert;
 pub mod fixtures;
 pub mod repo;
+pub mod synthetic;
 
 pub use assert::assert_subset;
 pub use fixtures::{load_facts, load_stdout, materialize, FixtureRepo};
 pub use repo::TestRepo;
+pub use synthetic::{synthetic_files, SyntheticFile};

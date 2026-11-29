@@ -32,14 +32,24 @@ pub struct RawDiff {
     pub files: Vec<FileInput>,
 }
 
-/// Analyze a raw diff into a `ChangeSet`. Infallible: per-file problems
-/// become warnings and skipped/failed states, never errors.
+/// Analyze a raw diff into a `ChangeSet` without a parse cache.
 pub fn analyze(diff: RawDiff, config: &semd_core::AnalysisConfig) -> ChangeSet {
+    analyze_with_cache(diff, config, None)
+}
+
+/// Analyze a raw diff into a `ChangeSet`. Infallible: per-file problems
+/// become warnings and skipped/failed states, never errors. `cache` only
+/// speeds up parsing; results are identical with or without it.
+pub fn analyze_with_cache(
+    diff: RawDiff,
+    config: &semd_core::AnalysisConfig,
+    cache: Option<&semd_parse::ParseCache>,
+) -> ChangeSet {
     // Parallel parsing, then deterministic matching and ordering.
     let mut works: Vec<FileWork> = diff
         .files
         .into_par_iter()
-        .map(|input| prepare(input.change, input.old_text, input.new_text, config))
+        .map(|input| prepare(input.change, input.old_text, input.new_text, config, cache))
         .collect();
 
     let mut warnings = Vec::new();

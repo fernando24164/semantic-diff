@@ -6,18 +6,22 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cache;
 pub mod error;
 pub mod langs;
 pub mod normalize;
 pub mod registry;
 
-use semd_core::{LanguageId, RepoPath};
+use std::cell::RefCell;
 
+use semd_core::{BlobId, LanguageId, RepoPath};
+
+pub use cache::ParseCache;
 pub use error::ParseError;
 pub use registry::{detect_language, Language};
 
 /// One parsed file: sorted symbols with local ids.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ParsedFile {
     pub language: LanguageId,
     pub symbols: Vec<semd_core::Symbol>,
@@ -30,19 +34,63 @@ pub struct ParsedFile {
 /// unsupported.
 pub fn extract_file(path: &RepoPath, text: &str) -> Result<Option<ParsedFile>, ParseError> {
     match detect_language(path) {
-        Some(Language::Rust) => langs::rust::extract(text).map(Some),
-        Some(Language::Python) => {
-            langs::generic::extract(&langs::generic::python::SPEC, text).map(Some)
-        }
-        Some(Language::TypeScript) => {
-            langs::generic::extract(&langs::generic::typescript::SPEC, text).map(Some)
-        }
-        Some(Language::JavaScript) => {
-            langs::generic::extract(&langs::generic::javascript::SPEC, text).map(Some)
-        }
-        Some(Language::Go) => langs::generic::extract(&langs::generic::go::SPEC, text).map(Some),
+        Some(language) => extract_language(language, text).map(Some),
         None => Ok(None),
     }
+}
+
+/// Like [`extract_file`], but consult/warm the parse cache when `blob` and
+/// `cache` are present. A cache failure is a miss, never an error.
+pub fn extract_file_cached(
+    path: &RepoPath,
+    text: &str,
+    blob: Option<&BlobId>,
+    cache: Option<&ParseCache>,
+) -> Result<Option<ParsedFile>, ParseError> {
+    let Some(language) = detect_language(path) else {
+        return Ok(None);
+    };
+    if let (Some(cache), Some(blob)) = (cache, blob) {
+        if let Some(parsed) = cache.get(blob, language.id()) {
+            return Ok(Some(parsed));
+        }
+    }
+    let parsed = extract_language(language, text)?;
+    if let (Some(cache), Some(blob)) = (cache, blob) {
+        cache.put(blob, &parsed);
+    }
+    Ok(Some(parsed))
+}
+
+fn extract_language(language: Language, text: &str) -> Result<ParsedFile, ParseError> {
+    match language {
+        Language::Rust => langs::rust::extract(text),
+        Language::Python => langs::generic::extract(&langs::generic::python::SPEC, text),
+        Language::TypeScript => langs::generic::extract(&langs::generic::typescript::SPEC, text),
+        Language::JavaScript => langs::generic::extract(&langs::generic::javascript::SPEC, text),
+        Language::Go => langs::generic::extract(&langs::generic::go::SPEC, text),
+    }
+}
+
+thread_local! {
+    /// tree-sitter parsers are not `Sync`; one reused parser per worker
+    /// thread avoids re-allocating it for every file.
+    static PARSER: RefCell<Option<tree_sitter::Parser>> = const { RefCell::new(None) };
+}
+
+/// Run `f` with this thread's parser, switching it to `language` first.
+pub(crate) fn with_parser<T>(
+    language: tree_sitter::Language,
+    f: impl FnOnce(&mut tree_sitter::Parser) -> Result<T, ParseError>,
+) -> Result<T, ParseError> {
+    PARSER.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let parser = slot.get_or_insert_with(tree_sitter::Parser::new);
+        parser
+            .set_language(&language)
+            .map_err(|_| ParseError::Language)?;
+        f(parser)
+    })
 }
 
 /// Minimum body tokens before a MinHash sketch is computed. The threshold

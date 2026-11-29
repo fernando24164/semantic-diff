@@ -55,11 +55,9 @@ struct QuerySet {
 /// Extract symbols using `spec`. The compiled query is cached per language.
 pub(crate) fn extract(spec: &'static LangSpec, text: &str) -> Result<ParsedFile, ParseError> {
     let compiled = query_cache(spec)?;
-    let mut parser = tree_sitter::Parser::new();
-    parser
-        .set_language(&(spec.ts_language)())
-        .map_err(|_| ParseError::Language)?;
-    let tree = parser.parse(text, None).ok_or(ParseError::ParseFailed)?;
+    let tree = crate::with_parser((spec.ts_language)(), |parser| {
+        parser.parse(text, None).ok_or(ParseError::ParseFailed)
+    })?;
     let bytes = text.as_bytes();
     let root = tree.root_node();
 

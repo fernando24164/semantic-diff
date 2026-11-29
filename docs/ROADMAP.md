@@ -20,7 +20,7 @@ whose dependencies are complete and whose status is not `DONE`.
 | M5 Renderer polish | DONE | M4 | 2 sessions |
 | M6 Block moves, refactor hints, more languages | DONE | M4, M5 | 3 sessions |
 | M7 GitHub PR / remote compare | TODO | M1, M4 | 2 sessions |
-| M8 Performance + parse cache | TODO | M4, M6 | 2 sessions |
+| M8 Performance + parse cache | DONE | M4, M6 | 2 sessions |
 | M9 Release polish | TODO | all | 1 session |
 
 ```text
@@ -512,21 +512,21 @@ offline succeeds; private repo without token fails with exit 2 and an auth-speci
 
 ## M8 — Performance and parse cache
 
-**Status:** TODO · **Depends:** M4, M6 · **Estimate:** 2 sessions
+**Status:** DONE (`feat/m8-performance-cache`) · **Depends:** M4, M6 · **Estimate:** 2 sessions
 **Demo:** cold/warm benchmarks in `xtask bench`, large-repo run within target budgets, memory
 bounded.
 
 ### Deliverables
 
-- [ ] Parallel parse with a per-thread tree-sitter parser (`thread_local!`), stable merge order.
-- [ ] Parse cache: key `(blob_oid, language, algo_version)`, `postcard` + `zstd`,
+- [x] Parallel parse with a per-thread tree-sitter parser (`thread_local!`), stable merge order.
+- [x] Parse cache: key `(blob_oid, language, algo_version)`, `postcard` + `zstd`,
       `$XDG_CACHE_HOME/semd/v1/symbols/<oid>.bin.zst`, atomic writes, `--no-cache`, LRU prune
       at 500 MiB.
-- [ ] Skip parsing identical blobs; drop source text when not needed for rendering.
-- [ ] Bench harness: synthetic repo generator (100/1k/5k files), criterion group, report table.
-- [ ] Enforce targets from ARCHITECTURE §11 as a soft gate; document measured numbers in README.
-- [ ] Cache correctness tests: stale algorithm version, corrupt file, concurrent writers.
-- [ ] `--jobs N`; honor `RAYON_NUM_THREADS`.
+- [x] Skip parsing identical blobs; drop source text when not needed for rendering.
+- [x] Bench harness: synthetic repo generator (100/1k/5k files), criterion group, report table.
+- [x] Enforce targets from ARCHITECTURE §11 as a soft gate; document measured numbers in README.
+- [x] Cache correctness tests: stale algorithm version, corrupt file, concurrent writers.
+- [x] `--jobs N`; honor `RAYON_NUM_THREADS`.
 
 ### Acceptance
 
@@ -548,6 +548,19 @@ on a 2k-file fixture; cache disabled and enabled produce identical JSON.
 - Do not cache the line diff or rendered output; they are cheap relative to parsing and change
   with render options.
 - Evicting the cache while another process reads it: write temp + atomic rename, tolerate missing.
+
+**Completion notes (M8, `feat/m8-performance-cache`):**
+- `semd-parse::ParseCache` stores postcard+zstd entries keyed by blob oid; the entry itself
+  carries language + `FINGERPRINT_ALGO_VERSION`, so a stale algorithm version or a foreign
+  language is a miss. Writes use a unique temp file + rename; corrupt entries miss silently.
+- `prepare` reuses the old symbol table when both sides share a blob and language (renames and
+  mode changes), so identical bytes are parsed once even with `--no-cache`.
+- Per-thread `tree_sitter::Parser` lives in `semd-parse`; rayon scheduling stays deterministic
+  because matching still sorts before pairing.
+- `--jobs N` configures rayon's global pool; `RAYON_NUM_THREADS` keeps working when the flag is
+  absent. `--no-cache` bypasses the cache; results are byte-identical either way (CLI test).
+- `cargo xtask bench` prints a cold/warm table for 100/1k/5k synthetic files; `cargo bench
+  -p semd-analyze` provides the criterion group. Watermarks are documented in README.
 
 ---
 

@@ -75,6 +75,22 @@ precision (`--precise` via rust-analyzer) is a post-v1 extension.
 
 ---
 
+## Performance
+
+`cargo xtask bench` measures the parse/match pipeline on generated Rust files
+(`cargo run --release -p xtask -- bench`, 12-core dev machine):
+
+| Changed files | Lines | Cold | Warm (parse cache) | Speedup |
+|---|---|---|---|---|
+| 100 | 3,000 | 26 ms | 5 ms | 5.0× |
+| 1,000 | 30,000 | 159 ms | 38 ms | 4.2× |
+| 5,000 | 150,000 | 803 ms | 191 ms | 4.2× |
+
+Warm runs read symbols from `$XDG_CACHE_HOME/semd/v1/symbols` instead of parsing; `--no-cache`
+disables the cache and `--jobs N` controls parallelism (`RAYON_NUM_THREADS` applies otherwise).
+The full end-to-end targets (git ingestion included) are in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §11.
+
 ## Documentation map
 
 | Document | What it answers |

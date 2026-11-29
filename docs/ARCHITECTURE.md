@@ -886,13 +886,16 @@ Techniques:
 
 - Read blobs once; keep only the hunk text needed for rendering. Full source text is dropped
   after symbols/fingerprints are extracted; side-by-side and word diff operate on `Hunk` lines.
-- Parse files in parallel with `rayon`; tree-sitter `Parser` is not `Sync`, use a per-thread
-  parser (`thread_local!`) in M8, start with per-file construction.
+- Parse files in parallel with `rayon`; tree-sitter `Parser` is not `Sync`, so each worker
+  thread reuses one parser (`thread_local!`). `--jobs N` sets the pool size;
+  `RAYON_NUM_THREADS` applies when the flag is absent.
 - Match symbols sequentially (cheap) after parallel extraction; sort all maps.
 - Cache extracted symbols/fingerprints keyed by
   `(blob_oid, language, FINGERPRINT_ALGO_VERSION)`. Layout:
-  `$XDG_CACHE_HOME/semd/v1/symbols/<oid>.postcard.zst`, atomic rename, 500 MiB LRU prune.
-  `--no-cache` bypasses.
+  `$XDG_CACHE_HOME/semd/v1/symbols/<oid>.bin.zst` (postcard + zstd). Entries carry the key, so
+  stale versions and wrong languages are misses; writes are temp file + atomic rename; the
+  directory is pruned oldest-first past 500 MiB. `--no-cache` bypasses.
+- Skip parsing when both sides share a blob and language (rename/mode change without edits).
 - Skip parsing for identical old/new blobs (mode changes, renames without edits).
 - Chunking is O(changed lines) and never cached.
 

@@ -895,3 +895,50 @@ fn lang_rejects_unknown_language() {
         .code(2)
         .stderr(predicates::str::contains("unknown language"));
 }
+
+#[test]
+fn jobs_zero_is_a_usage_error() {
+    let (t, base, head) = test_repo();
+    semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--jobs", "0"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("--jobs must be at least 1"));
+}
+
+#[test]
+fn cache_and_jobs_do_not_change_json() {
+    let t = TestRepo::init();
+    t.write("src/lib.rs", "pub fn a() -> u32 {\n    1\n}\n");
+    let base = t.commit("base");
+    t.write("src/lib.rs", "pub fn b() -> u32 {\n    2\n}\n");
+    let head = t.commit("head");
+
+    let plain = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json-compact"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let tuned = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--json-compact",
+            "--jobs",
+            "2",
+            "--no-cache",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert_eq!(plain, tuned);
+}
