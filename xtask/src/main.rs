@@ -115,11 +115,18 @@ fn test() -> i32 {
 fn bench() -> i32 {
     let config = AnalysisConfig::default();
     println!(
-        "{:>6}  {:>8}  {:>10}  {:>10}  {:>8}",
-        "files", "lines", "cold", "warm", "speedup"
+        "{:>6}  {:>8}  {:>10}  {:>10}  {:>8}  {:>10}",
+        "files", "lines", "cold", "warm", "speedup", "cold target"
     );
     let mut slow = false;
-    for (files, functions) in [(100usize, 6usize), (1_000, 6), (5_000, 6)] {
+    // Targets are the ARCH §11 rows covering at least this many lines
+    // (50/120 ms, 500/700 ms, 2,000/2.5 s); these runs have fewer lines,
+    // so the comparison is conservative.
+    for (files, functions, target_cold_ms) in [
+        (100usize, 6usize, 120.0),
+        (1_000, 6, 700.0),
+        (5_000, 6, 2_500.0),
+    ] {
         let synthetic = synthetic_files(files, functions);
         let lines: usize = synthetic.iter().map(|f| f.new_text.lines().count()).sum();
 
@@ -152,14 +159,20 @@ fn bench() -> i32 {
 
         assert_eq!(cold_set.files.len(), warm_set.files.len());
         let speedup = cold.as_secs_f64() / warm.as_secs_f64();
+        let cold_ms = cold.as_secs_f64() * 1000.0;
+        let warm_ms = warm.as_secs_f64() * 1000.0;
         println!(
-            "{:>6}  {:>8}  {:>8.1}ms  {:>8.1}ms  {:>7.2}x",
-            files,
-            lines,
-            cold.as_secs_f64() * 1000.0,
-            warm.as_secs_f64() * 1000.0,
-            speedup
+            "{:>6}  {:>8}  {:>8.1}ms  {:>8.1}ms  {:>7.2}x  {:>8.0}ms",
+            files, lines, cold_ms, warm_ms, speedup, target_cold_ms
         );
+        let warm_target = target_cold_ms / 2.0;
+        if cold_ms > target_cold_ms || warm_ms > warm_target {
+            slow = true;
+            eprintln!(
+                "xtask bench: warning: {files} files at {cold_ms:.1}ms cold / {warm_ms:.1}ms warm \
+                 misses {target_cold_ms:.0}ms / {warm_target:.0}ms targets"
+            );
+        }
         if speedup < 1.5 {
             slow = true;
             eprintln!(
@@ -168,9 +181,9 @@ fn bench() -> i32 {
         }
     }
     if slow {
-        println!("xtask bench: soft gate WARN (warm target is 2x; see ARCHITECTURE §11)");
+        println!("xtask bench: soft gate WARN (targets in ARCHITECTURE §11; not fatal)");
     } else {
-        println!("xtask bench: soft gate PASS (warm >= 1.5x)");
+        println!("xtask bench: soft gate PASS (cold/warm targets and >= 1.5x speedup)");
     }
     0
 }
