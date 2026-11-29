@@ -22,7 +22,17 @@ const PRUNE_EVERY: usize = 256;
 /// Hard cap for one decompressed entry; a corrupt frame cannot balloon.
 const MAX_ENTRY_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+/// Borrowed form used when writing, so `put` does not clone the symbol table.
+#[derive(serde::Serialize)]
+struct EntryRef<'a> {
+    version: u32,
+    blob: BlobId,
+    language: LanguageId,
+    symbols: &'a [semd_core::Symbol],
+    had_errors: bool,
+}
+
+#[derive(serde::Deserialize)]
 struct Entry {
     version: u32,
     blob: BlobId,
@@ -86,11 +96,11 @@ impl ParseCache {
 
     /// Store one parsed file. Failures are ignored: the cache is optional.
     pub fn put(&self, blob: &BlobId, parsed: &ParsedFile) {
-        let entry = Entry {
+        let entry = EntryRef {
             version: FINGERPRINT_ALGO_VERSION,
             blob: *blob,
             language: parsed.language,
-            symbols: parsed.symbols.clone(),
+            symbols: &parsed.symbols,
             had_errors: parsed.had_errors,
         };
         let Ok(raw) = postcard::to_allocvec(&entry) else {
@@ -202,11 +212,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cache = ParseCache::open_at(dir.path().to_path_buf()).unwrap();
         let parsed = parsed();
-        let entry = Entry {
+        let entry = EntryRef {
             version: FINGERPRINT_ALGO_VERSION + 1,
             blob: blob(3),
             language: parsed.language,
-            symbols: parsed.symbols.clone(),
+            symbols: &parsed.symbols,
             had_errors: parsed.had_errors,
         };
         let raw = postcard::to_allocvec(&entry).unwrap();

@@ -54,6 +54,48 @@ architecture.
 
 ---
 
+## Rust best practices (apply to every milestone)
+
+Review checklist based on Apollo's Rust Best Practices Handbook. These are gates, not
+suggestions: a milestone is not done until they hold.
+
+- **Ownership** (ch. 1): take `&T`, `&str`, `&[T]` unless ownership is required; pass small
+  `Copy` values by value; use `Cow` only when ownership is genuinely ambiguous. Clone once at a
+  boundary, never per item in a loop.
+- **Errors** (ch. 4): return `Result` and propagate with `?`; `thiserror` in libraries,
+  `anyhow` only in `semd-cli`; no `unwrap`/`expect`/`panic!` outside tests. Per-file analysis
+  problems stay warnings, never fatal errors.
+- **Performance** (ch. 3): benchmark with `--release`; avoid redundant clones and intermediate
+  `collect`s; prefer iterators over manual indexing; keep hot paths allocation-light and verify
+  with `xtask bench`.
+- **Linting** (ch. 2): CI runs `cargo clippy --all-targets --all-features --locked -- -D warnings`
+  and `-D clippy::perf`. Use `#[expect(clippy::lint, reason = "...")]` instead of a bare
+  `#[allow]`.
+- **Testing** (ch. 5): test names describe behavior (`rename_function_body_unchanged`), one
+  assertion per test where practical, doc tests for public API examples, `insta` for generated
+  snapshots.
+- **Dispatch** (ch. 6): generics/static dispatch by default; `dyn Trait` only for heterogeneous
+  collections; box at API boundaries, not internally.
+- **Type state** (ch. 7): encode valid states in types when that makes invalid operations
+  unrepresentable (for example resolved commit vs. worktree targets).
+- **Docs** (ch. 8): `///` says what/how for public items, `//` says why; every TODO links an
+  issue (`// TODO(#42): ...`). Target: every library crate enables
+  `#![deny(missing_docs)]`; the CLI binary is exempt. Rollout is an M9 gate — public items in
+  `semd-core`, `semd-git`, `semd-parse`, `semd-analyze`, `semd-render` and `semd-testkit` still
+  need docs.
+- **Threads and pointers** (ch. 9): shared state is `Send + Sync` by construction; tree-sitter
+  parsers stay per-thread (`thread_local!`), never shared behind a lock. `unsafe` stays forbidden.
+
+Run the full gate locally before marking a milestone `DONE`:
+
+```bash
+cargo clippy --all-targets --all-features --locked -- -D warnings
+cargo clippy --all-targets --all-features --locked -- -D clippy::perf
+cargo xtask ci
+```
+
+---
+
 ## M0 — Bootstrap
 
 **Status:** DONE (shipped in `feat/git-ingestion` alongside M1) · **Depends:** none · **Estimate:** 0.5 session
@@ -576,6 +618,7 @@ tag `v0.1.0`.
 - [ ] `semd completions <shell>` and a generated man page (`clap_mangen`).
 - [ ] `cargo-dist` (or equivalent) release workflow: Linux x86_64/aarch64, macOS, Windows.
 - [ ] README: install, 30-second demo (GIF or asciinema), supported languages, limitations.
+- [ ] Enable `#![deny(missing_docs)]` on every library crate and document public items.
 - [ ] CHANGELOG.md, version 0.1.0, `cargo deny` clean, license files verified.
 - [ ] `cargo publish --dry-run` for publishable crates (or document "binary-only release").
 - [ ] Final performance numbers and known-limitations section.
