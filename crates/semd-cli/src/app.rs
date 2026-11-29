@@ -56,6 +56,9 @@ fn run_diff(args: DiffArgs) -> i32 {
     if args.legend && args.no_legend {
         return fail("cannot combine --legend with --no-legend");
     }
+    if args.side_by_side && args.no_side_by_side {
+        return fail("cannot combine --side-by-side with --no-side-by-side");
+    }
     if let Err(e) = configure_jobs(args.jobs) {
         return fail(&e);
     }
@@ -151,7 +154,7 @@ fn run_diff(args: DiffArgs) -> i32 {
         },
         color_enabled,
         width,
-        side_by_side: args.side_by_side,
+        side_by_side: !args.no_side_by_side,
         legend: args.legend || (!args.no_legend && stdout_is_tty),
         expanded: args.expanded,
         sort: match args.sort {

@@ -5,11 +5,14 @@
 
   src/lib.rs   modified
   [+] wrapper   added+refactor  wraps inner (60%)
+                                         │ +fn wrapper(x: u32) -> u32 {         
+                                         │ +    inner(x)                        
+                                         │ +}                                   
   @@ -5,3 +5,7 @@
-   fn caller() {
-       inner(1);
-   }
-  +
-  +fn wrapper(x: u32) -> u32 {
-  +    inner(x)
-  +}
+    fn caller() {                       │   fn caller() {                       
+        inner(1);                       │       inner(1);                       
+    }                                   │   }                                   
+                                        │ +                                     
+                                        │ +fn wrapper(x: u32) -> u32 {          
+                                        │ +    inner(x)                         
+                                        │ +}                                    

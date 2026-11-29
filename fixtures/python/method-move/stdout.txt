@@ -6,8 +6,23 @@
 
   models.py   modified
   [~] User   body  +1 -5 · 0% similar
+    -    def save(self):                 │ +    pass                            
+    -        first = 1                   │                                      
+    -        second = first + 1          │                                      
+    -        third = second + 1          │                                      
+    -        return third                │                                      
 
   storage.py   modified
   [~] Store   body  +5 -1 · 0% similar
+    -    pass                            │ +    def save(self):                 
+                                         │ +        first = 1                   
+                                         │ +        second = first + 1          
+                                         │ +        third = second + 1          
+                                         │ +        return third                
   [>] save   relocated  models.py:2-6 -> storage.py:2-6
+    -    pass                            │ +    def save(self):                 
+                                         │ +        first = 1                   
+                                         │ +        second = first + 1          
+                                         │ +        third = second + 1          
+                                         │ +        return third                
   [>] 5 lines moved  models.py:2-6 -> storage.py:2-6

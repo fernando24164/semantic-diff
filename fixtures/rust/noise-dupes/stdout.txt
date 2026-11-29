@@ -5,6 +5,10 @@
 
   lib.rs   modified
   [-] get_a   removed  3 lines
+    -fn get_a() -> u32 {                 │ +fn get_x() -> u32 {                 
   [+] get_x   added  3 lines
+    -fn get_a() -> u32 {                 │ +fn get_x() -> u32 {                 
   [-] get_b   removed  3 lines
+    -fn get_b() -> u32 {                 │ +fn get_y() -> u32 {                 
   [+] get_y   added  3 lines
+    -fn get_b() -> u32 {                 │ +fn get_y() -> u32 {                 

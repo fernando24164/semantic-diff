@@ -2,8 +2,7 @@ diff --git a/main.rs b/main.rs
 --- a/main.rs
 +++ b/main.rs
 @@ -1,4 +1,4 @@
- fn main() {
--    old_call();
-+    new_call();
-     done();
- }
+  fn main() {                          │   fn main() {                          
+-    old_call();                       │ +    new_call();                       
+      done();                          │       done();                          
+  }                                    │   }                                    

@@ -2,6 +2,6 @@ diff --git /dev/null b/hello.rs
 --- /dev/null
 +++ b/hello.rs
 @@ -1,0 +1,3 @@
-+fn hello() {
-+    println!("hi");
-+}
+                                       │ +fn hello() {                          
+                                       │ +    println!("hi");                   
+                                       │ +}                                     

@@ -43,6 +43,9 @@ $ semd main...feature
     + struct RetryPolicy             added    28 lines
 ```
 
+Changed bodies and loose hunks render as two columns — past on the left, present on the right.
+`--no-side-by-side` restores unified output.
+
 Run it against a GitHub PR without cloning by hand:
 
 ```console

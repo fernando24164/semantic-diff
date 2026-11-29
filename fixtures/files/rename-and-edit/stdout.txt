@@ -5,12 +5,11 @@ rename to lib/new.rs
 --- a/src/old.rs
 +++ b/lib/new.rs
 @@ -1,7 +1,8 @@
- fn alpha() {
-     one();
--    two();
-+    TWO();
-     three();
-     four();
-     five();
-+    six();
- }
+  fn alpha() {                         │   fn alpha() {                         
+      one();                           │       one();                           
+-    two();                            │ +    TWO();                            
+      three();                         │       three();                         
+      four();                          │       four();                          
+      five();                          │       five();                          
+                                       │ +    six();                            
+  }                                    │   }                                    

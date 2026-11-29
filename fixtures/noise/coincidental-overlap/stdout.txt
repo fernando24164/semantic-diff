@@ -5,14 +5,16 @@
 
   src/lib.rs   modified
   [~] existing   body  +1 -0 · 67% similar
+                                         │ +}                                   
   [+] beta   added  4 lines
+                                         │ +fn beta() {                         
   @@ -7,6 +7,9 @@
-       three();
-       four();
-       five();
-  +}
-  +
-  +fn beta() {
-       six();
-       seven();
-   }
+        three();                        │       three();                        
+        four();                         │       four();                         
+        five();                         │       five();                         
+                                        │ +}                                    
+                                        │ +                                     
+                                        │ +fn beta() {                          
+        six();                          │       six();                          
+        seven();                        │       seven();                        
+    }                                   │   }                                   

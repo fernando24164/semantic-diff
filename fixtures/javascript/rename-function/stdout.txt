@@ -5,3 +5,4 @@
 
   app.js   modified
   [r] parse -> decode   renamed  body unchanged
+    -function parse(value) {             │ +function decode(value) {            

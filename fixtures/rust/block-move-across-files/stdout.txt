@@ -6,7 +6,15 @@
 
   src/a.rs   modified
   [~] alpha   body  +0 -4 · 0% similar
+    -    step_one();                     │                                      
+    -    step_two();                     │                                      
+    -    step_three();                   │                                      
+    -    step_four();                    │                                      
 
   src/b.rs   modified
   [~] beta   body  +4 -0 · 0% similar
+                                         │ +    step_one();                     
+                                         │ +    step_two();                     
+                                         │ +    step_three();                   
+                                         │ +    step_four();                    
   [>] 4 lines moved  src/a.rs:2-5 -> src/b.rs:3-6

@@ -8,5 +8,5 @@ diff --git a/dup_b.txt /dev/null
 --- a/dup_b.txt
 +++ /dev/null
 @@ -1,2 +1,0 @@
--duplicated lines
--shared by two files
+-duplicated lines                      │                                        
+-shared by two files                   │                                        

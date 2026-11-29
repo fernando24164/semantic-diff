@@ -2,7 +2,7 @@
 //!
 //! Implemented now: `semd [REVSPEC]`, `semd diff`, `--staged`,
 //! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
-//! `--context`, `--no-renames`, `--exit-code`, `--side-by-side`,
+//! `--context`, `--no-renames`, `--exit-code`, `--side-by-side`/`--no-side-by-side`,
 //! `--sort`, `--only`, `--min-confidence`, `--expanded`, `--legend`,
 //! `--jobs`, `--no-cache`, `semd symbols` (debug, unstable output).
 //! Deferred: `pr`, `compare`, `completions` (stubs that fail cleanly with
@@ -104,9 +104,13 @@ pub struct DiffArgs {
     #[arg(long)]
     pub json_compact: bool,
 
-    /// Two-column body/hunk view (semantic or raw mode).
+    /// Two-column body/hunk view: past on the left, present on the right
+    /// (default; kept for compatibility).
     #[arg(long)]
     pub side_by_side: bool,
+    /// Show changed hunks as unified one-column output instead of two columns.
+    #[arg(long)]
+    pub no_side_by_side: bool,
     /// Do not collapse long symbol lists.
     #[arg(long)]
     pub expanded: bool,

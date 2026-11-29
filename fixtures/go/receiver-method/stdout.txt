@@ -5,3 +5,4 @@
 
   server.go   modified
   [~] Start   body  +1 -1 · 60% similar
+    -    return second                   │ +    return second * 2               

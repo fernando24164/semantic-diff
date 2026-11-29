@@ -5,24 +5,144 @@
 
   src/a.rs   modified
   [~] f0   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f1   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f2   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f3   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f4   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f5   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f6   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f7   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f8   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
   [~] f9   body  +0 -6 · 0% similar
+    -    shared_one();                   │                                      
+    -    shared_two();                   │                                      
+    -    shared_three();                 │                                      
+    -    shared_four();                  │                                      
+    -    shared_five();                  │                                      
+    -    shared_six();                   │                                      
 
   src/b.rs   modified
   [~] g0   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g1   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g2   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g3   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g4   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g5   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g6   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g7   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g8   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   
   [~] g9   body  +6 -0 · 0% similar
+                                         │ +    shared_one();                   
+                                         │ +    shared_two();                   
+                                         │ +    shared_three();                 
+                                         │ +    shared_four();                  
+                                         │ +    shared_five();                  
+                                         │ +    shared_six();                   

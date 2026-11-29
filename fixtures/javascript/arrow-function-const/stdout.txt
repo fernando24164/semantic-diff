@@ -5,3 +5,4 @@
 
   app.js   modified
   [r] make -> build   renamed  body unchanged
+    -const make = (n) => {               │ +const build = (n) => {              

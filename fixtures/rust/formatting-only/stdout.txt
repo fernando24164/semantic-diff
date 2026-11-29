@@ -5,3 +5,8 @@
 
   lib.rs   modified
   [=] f   reformatted
+    -fn f(a: u32,b: u32) -> u32 {        │ +fn f(                               
+    -    a+b                             │ +    a: u32,                         
+                                         │ +    b: u32,                         
+                                         │ +) -> u32 {                          
+                                         │ +    a + b                           
