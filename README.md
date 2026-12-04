@@ -34,6 +34,10 @@ cargo xtask dist && ./target/distrib/semd --version
 The v0.1 crates are internal: releases are binary-only, so `cargo publish` is not part of the
 release process.
 
+CI builds and runs the test suite on Linux, macOS and Windows, and runs the full
+fmt/clippy/fixtures/cargo-deny gate on Linux. Pushing a `v*` tag runs the release workflow, which
+tests each target and uploads the archives and `SHA256SUMS`.
+
 ---
 
 ## Quick start

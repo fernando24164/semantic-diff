@@ -646,8 +646,11 @@ reference to unimplemented flags.
   key with `deny_unknown_fields`; ADR-0007. `[ignore]` and `[github]` are rejected until their
   features ship. `SEMD_THEME`, `SEMD_CACHE_DIR` and `--cache-dir` are now live.
 - `semd completions <shell>` and `semd man` generate from the same clap definition.
-- Release: `.github/workflows/release.yml` builds five targets, generates completions/man and
-  publishes archives + `SHA256SUMS` on `v*` tags; `cargo xtask dist` does the same locally.
+- Release: `.github/workflows/release.yml` tests and builds five targets, generates
+  completions/man and publishes archives + `SHA256SUMS` on `v*` tags; `cargo xtask dist` does the
+  same locally. CI runs build+tests on Linux, macOS and Windows; the full gate runs on Linux.
+  Non-UTF-8 path and executable-bit tests are Linux/Unix-only (APFS/NTFS/Windows cannot create
+  their inputs).
 - Docs: README rewritten for v0.1, CHANGELOG added, post-v1 items split into
   `docs/BACKLOG.md` (no remote tracker yet). GitHub PR mode remains M7/TODO and the README says
   so; `semd pr`/`compare` still exit 2.
