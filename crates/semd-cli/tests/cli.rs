@@ -330,7 +330,8 @@ fn symbols_broken_pipe_exits_zero() {
     assert!(output.stderr.is_empty());
 }
 
-#[cfg(unix)]
+// APFS rejects arbitrary non-UTF-8 names; only Linux can create them here.
+#[cfg(target_os = "linux")]
 #[test]
 fn non_utf8_worktree_path_is_skipped_with_warning() {
     use std::ffi::OsStr;
@@ -431,7 +432,7 @@ fn lfs_pointer_skip_is_reported_in_raw_and_stat() {
     assert!(text.contains("(skipped: lfs pointer)"), "{text}");
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn symbols_reports_non_utf8_paths_instead_of_omitting_them() {
     use std::ffi::OsStr;
@@ -479,7 +480,7 @@ fn symbols_path_prefix_accepts_a_trailing_slash() {
     assert!(!text.contains("other.rs"), "{text}");
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn rename_to_non_utf8_path_keeps_rename_status() {
     use std::ffi::OsStr;

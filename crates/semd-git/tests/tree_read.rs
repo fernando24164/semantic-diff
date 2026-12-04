@@ -49,7 +49,8 @@ fn read_tree_stops_at_total_budget() {
     assert!(entries[2].bytes.is_none());
 }
 
-#[cfg(unix)]
+// APFS rejects arbitrary non-UTF-8 names; only Linux can create them here.
+#[cfg(target_os = "linux")]
 #[test]
 fn read_tree_reports_non_utf8_names_instead_of_omitting_them() {
     use std::ffi::OsStr;
@@ -70,7 +71,7 @@ fn read_tree_reports_non_utf8_names_instead_of_omitting_them() {
     assert!(entries[0].bytes.is_none());
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn read_tree_reports_non_utf8_directory_names() {
     use std::ffi::OsStr;
