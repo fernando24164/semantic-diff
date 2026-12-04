@@ -63,6 +63,8 @@ fn outside_a_repo_exits_2() {
         .stderr(predicates::str::contains("not a git repository"));
 }
 
+// Windows rejects control characters in file names; Unix filesystems allow them.
+#[cfg(unix)]
 #[test]
 fn control_bytes_in_filenames_are_escaped_in_human_output() {
     let t = TestRepo::init();
