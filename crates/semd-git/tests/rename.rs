@@ -164,6 +164,9 @@ fn high_threshold_suppresses_edit_pairing() {
     );
 }
 
+// Case-insensitive filesystems (default macOS/Windows) cannot hold both
+// `Foo.txt` and `foo.txt`; the byte-level classification is Linux-only.
+#[cfg(target_os = "linux")]
 #[test]
 fn case_only_rename_classified_by_exact_bytes() {
     let t = TestRepo::init();
