@@ -5,19 +5,37 @@ on:
   pull_request:
 
 jobs:
-  ci:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build
+        run: cargo build --workspace --all-targets --locked
+      - name: test
+        run: cargo test --workspace --locked
+
+  lint:
+    name: lint, fixtures, deny
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
       - name: fmt
         run: cargo fmt --all --check
       - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: test
-        run: cargo test --workspace
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: clippy perf
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D clippy::perf
       - name: fixtures
         run: cargo xtask fixtures
       - uses: EmbarkStudios/cargo-deny-action@v2
