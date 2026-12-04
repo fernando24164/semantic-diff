@@ -56,7 +56,9 @@ impl TestRepo {
         std::fs::remove_file(self.work_path(rel)).expect("remove test file");
     }
 
-    /// Make a file executable (for mode-change fixtures).
+    /// Make a file executable (for mode-change fixtures). No-op on Windows,
+    /// which has no executable bit.
+    #[cfg(unix)]
     pub fn make_executable(&self, rel: &str) {
         use std::os::unix::fs::PermissionsExt as _;
         let path = self.work_path(rel);
@@ -66,6 +68,11 @@ impl TestRepo {
         perms.set_mode(0o755);
         std::fs::set_permissions(&path, perms).expect("chmod test file");
     }
+
+    /// Make a file executable (for mode-change fixtures). No-op on Windows,
+    /// which has no executable bit.
+    #[cfg(not(unix))]
+    pub fn make_executable(&self, _rel: &str) {}
 
     /// Stage everything (additions, modifications, deletions) and commit.
     /// Returns the full commit SHA as hex. Author/committer timestamps are
