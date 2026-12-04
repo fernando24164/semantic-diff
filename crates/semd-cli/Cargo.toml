@@ -10,12 +10,15 @@ name = "semd"
 path = "src/main.rs"
 
 [dependencies]
-semd-analyze = { path = "../semd-analyze" }
-semd-core = { path = "../semd-core" }
-semd-git = { path = "../semd-git" }
-semd-parse = { path = "../semd-parse" }
-semd-render = { path = "../semd-render" }
+semd-analyze = { path = "../semd-analyze", version = "0.1.0" }
+semd-core = { path = "../semd-core", version = "0.1.0" }
+semd-git = { path = "../semd-git", version = "0.1.0" }
+semd-parse = { path = "../semd-parse", version = "0.1.0" }
+semd-render = { path = "../semd-render", version = "0.1.0" }
 clap.workspace = true
+clap_complete.workspace = true
+clap_mangen.workspace = true
+toml.workspace = true
 anstream.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,7 +27,7 @@ rayon.workspace = true
 crossterm.workspace = true
 
 [dev-dependencies]
-semd-testkit = { path = "../semd-testkit" }
+semd-testkit = { path = "../semd-testkit", version = "0.1.0" }
 assert_cmd.workspace = true
 predicates.workspace = true
 serde_json.workspace = true

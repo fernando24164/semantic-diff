@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-semd-core = { path = "../semd-core" }
+semd-core = { path = "../semd-core", version = "0.1.0" }
 serde_json.workspace = true
 serde_toon.workspace = true
 similar.workspace = true

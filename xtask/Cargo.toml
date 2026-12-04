@@ -7,9 +7,9 @@ license.workspace = true
 publish = false
 
 [dependencies]
-semd-analyze = { path = "../crates/semd-analyze" }
-semd-core = { path = "../crates/semd-core" }
-semd-parse = { path = "../crates/semd-parse" }
-semd-testkit = { path = "../crates/semd-testkit" }
+semd-analyze = { path = "../crates/semd-analyze", version = "0.1.0" }
+semd-core = { path = "../crates/semd-core", version = "0.1.0" }
+semd-parse = { path = "../crates/semd-parse", version = "0.1.0" }
+semd-testkit = { path = "../crates/semd-testkit", version = "0.1.0" }
 serde_json.workspace = true
 tempfile.workspace = true

@@ -13,10 +13,15 @@ use semd_parse::ParsedFile;
 
 /// One file ready for matching: the raw change plus parsed sides.
 pub struct FileWork {
+    /// Raw git change, already carrying status and hunks.
     pub change: FileChange,
+    /// Base-side path, when the file exists there.
     pub old_path: Option<RepoPath>,
+    /// Head-side path, when the file exists there.
     pub new_path: Option<RepoPath>,
+    /// Parsed base side.
     pub old: Option<ParsedFile>,
+    /// Parsed head side.
     pub new: Option<ParsedFile>,
 }
 

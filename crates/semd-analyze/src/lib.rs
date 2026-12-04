@@ -6,6 +6,7 @@
 //! matching is sequential and fully deterministic.
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 mod blocks;
 mod chunks;

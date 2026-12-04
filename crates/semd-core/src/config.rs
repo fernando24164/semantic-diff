@@ -5,6 +5,7 @@ use crate::{error::CoreError, LanguageId};
 /// Knobs for ingestion and (later) matching. Validation failures are CLI
 /// usage errors (exit 2), never panics.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct AnalysisConfig {
     /// Within-file fuzzy match threshold (M4).
     pub min_similarity: f32,
@@ -14,8 +15,9 @@ pub struct AnalysisConfig {
     pub rename_threshold: u8,
     /// Max identical bodies before a match is ambiguous (M4).
     pub duplicate_body_limit: usize,
-    /// Block-move chunk bounds (M6).
+    /// Lower block-move chunk bound (M6).
     pub chunk_min_lines: u32,
+    /// Upper block-move chunk bound (M6).
     pub chunk_max_lines: u32,
     /// Largest single file to read/parse, in bytes.
     pub max_file_bytes: u64,

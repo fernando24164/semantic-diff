@@ -23,9 +23,19 @@ pub enum RevSpec {
     /// `semd <rev>`: working tree vs `<rev>`.
     RevToWorktree(String),
     /// `semd <a>..<b>` and `semd --from <a> --to <b>`.
-    TwoDot { base: String, head: String },
+    TwoDot {
+        /// Base revision.
+        base: String,
+        /// Head revision.
+        head: String,
+    },
     /// `semd <a>...<b>`: base is the merge-base.
-    ThreeDot { base: String, head: String },
+    ThreeDot {
+        /// Left side of `...`.
+        base: String,
+        /// Right side of `...`.
+        head: String,
+    },
 }
 
 impl RevSpec {
@@ -70,9 +80,13 @@ impl RevSpec {
 /// A resolved diff: concrete endpoints plus display revisions.
 #[derive(Debug, Clone)]
 pub struct Resolved {
+    /// Resolved base endpoint.
     pub base: Target,
+    /// Resolved head endpoint.
     pub head: Target,
+    /// Display revision for the base side.
     pub base_rev: Revision,
+    /// Display revision for the head side.
     pub head_rev: Revision,
     /// Set for `...` (symmetric difference).
     pub merge_base: Option<CommitId>,

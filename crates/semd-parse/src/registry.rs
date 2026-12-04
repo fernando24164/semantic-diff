@@ -8,14 +8,20 @@ use semd_core::{LanguageId, RepoPath};
 /// Languages with a tree-sitter frontend.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
+    /// Rust.
     Rust,
+    /// Python.
     Python,
+    /// TypeScript.
     TypeScript,
+    /// JavaScript.
     JavaScript,
+    /// Go.
     Go,
 }
 
 impl Language {
+    /// Data-model id for this language.
     pub fn id(self) -> LanguageId {
         match self {
             Language::Rust => LanguageId::Rust,

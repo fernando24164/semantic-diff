@@ -9,15 +9,25 @@ use semd_core::{ChangeSet, SymbolDelta};
 /// Selected delta kinds. Default: everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeltaKinds {
+    /// Keep added symbols.
     pub added: bool,
+    /// Keep removed symbols.
     pub removed: bool,
+    /// Keep renamed symbols.
     pub renamed: bool,
+    /// Keep relocated symbols.
     pub relocated: bool,
+    /// Keep signature changes.
     pub signature: bool,
+    /// Keep body changes.
     pub body: bool,
+    /// Keep reformatted symbols.
     pub reformatted: bool,
+    /// Keep reordered symbols.
     pub reordered: bool,
+    /// Keep block moves.
     pub blocks: bool,
+    /// Keep refactor hints.
     pub refactors: bool,
 }
 
@@ -28,6 +38,7 @@ impl Default for DeltaKinds {
 }
 
 impl DeltaKinds {
+    /// Every kind enabled.
     pub fn all() -> Self {
         Self {
             added: true,

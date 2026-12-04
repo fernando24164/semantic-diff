@@ -5,6 +5,7 @@
 //! [`RawFileChange`]. No shelling out to `git` (ADR-0001).
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 mod blob;
 mod discover;
@@ -27,7 +28,10 @@ pub struct Repo {
 /// One endpoint of a diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
+    /// A commit tree read from the object database.
     Commit(semd_core::CommitId),
+    /// The git index.
     Index,
+    /// The working tree on disk.
     Worktree,
 }

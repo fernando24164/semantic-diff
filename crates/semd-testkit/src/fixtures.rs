@@ -6,6 +6,7 @@ use super::repo::TestRepo;
 
 /// A fixture instantiated as two real commits.
 pub struct FixtureRepo {
+    /// The temporary repository holding both commits.
     pub repo: TestRepo,
     /// Full SHA of the `old/` commit.
     pub base: String,

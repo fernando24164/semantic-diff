@@ -482,7 +482,6 @@ pub struct AnalysisConfig {
     pub min_similarity: f32,          // default 0.82 within file
     pub cross_file_min_similarity: f32, // default 0.85
     pub rename_threshold: u8,         // git file rename similarity, default 50
-    pub min_sketch_tokens: u32,       // default 20
     pub duplicate_body_limit: usize,  // default 2; more => ambiguous, name-only
     pub chunk_min_lines: u32,         // default 4
     pub chunk_max_lines: u32,         // default 64
@@ -866,9 +865,12 @@ Key flags: `--staged`, `--from`, `--to`, `--raw`, `--stat`, `--json`, `--json-co
 `--min-confidence`, `--only`, `--context`, `--lang`, `--jobs`, `--no-cache`, `--config`,
 `--exit-code`, `-v/-q`.
 
-Config discovery: `semd.toml` at the worktree root, then `$XDG_CONFIG_HOME/semd/config.toml`.
-Precedence: CLI > repo config > user config > defaults. Repo config may only set analysis and
-render options (no command execution, no paths outside the repo).
+Config discovery: `--config <PATH>` (exclusive), else `$SEMD_CONFIG` then
+`<worktree-root>/semd.toml`, then `$XDG_CONFIG_HOME/semd/config.toml`.
+Precedence: CLI > repo config > user config > defaults. `semd-cli/src/config_load.rs` merges
+TOML tables key by key; unknown keys and invalid values are exit 2. Config files only set
+analysis and render defaults (no command execution, no paths outside the repo, no tokens).
+`--no-config` skips discovery. See ADR-0007.
 
 ---
 
@@ -1007,10 +1009,13 @@ license check, and an entry here.
 | `git2` | Mature tree diffs + `find_similar` renames + ODB access; hides libgit2 | `gix` (pure Rust, more API churn), `git` CLI (parsing, slower) | MIT/Apache-2.0; libgit2 GPL-2.0 **with linking exception** |
 | `tree-sitter` + `tree-sitter-{rust,python,typescript,javascript,go}` | Incremental, error-tolerant parsing with per-language queries | `syn` (Rust only), `swc` (JS only), compiler/LSP (heavy) | MIT |
 | `similar` | Line/word diff with hunk iteration | hand-rolled Myers diff | Apache-2.0 |
-| `clap` (derive) | Standard CLI, completions later | `bpaf`, `argh` | MIT/Apache-2.0 |
+| `clap` (derive) | Standard CLI | `bpaf`, `argh` | MIT/Apache-2.0 |
+| `clap_complete` | Shell completions from the same command definition | hand-written scripts | MIT/Apache-2.0 |
+| `clap_mangen` | Man page from the same command definition | hand-written roff | MIT/Apache-2.0 |
+| `toml` | Parse `semd.toml` with serde and `deny_unknown_fields` | hand-rolled parser | MIT/Apache-2.0 |
 | `serde` / `serde_json` | JSON contract | `simd-json` (overkill) | MIT/Apache-2.0 |
 | `blake3` | Fast, stable hashing | `xxh3` (weaker collision story) | CC0/Apache-2.0 |
-| `xxhash-rust` | MinHash seeds | `ahash` | MIT/Apache-2.0 |
+| `xxhash-rust` | MinHash seeds | `ahash` | BSL-1.0 |
 | `rayon` | Per-file parallelism | manual threads | MIT/Apache-2.0 |
 | `anstyle` / `anstream` | Typed styles + automatic TTY stripping | `owo-colors` (no auto strip) | MIT/Apache-2.0 |
 | `unicode-width` | Correct alignment | `unicode-display-width` | MIT/Apache-2.0 |
@@ -1020,7 +1025,7 @@ license check, and an entry here.
 | `postcard` + `zstd` | Compact parse cache (M8) | `bincode`, `redb` | MIT/Apache-2.0 |
 | `serde_toon` | TOON output for LLM prompts (same `ChangeSet`, lossless) | hand-written encoder, `serde_json` only | MIT/Apache-2.0 |
 | `fd-lock` | Advisory locks for clone/parse cache | `fs2`, lock-by-create | MIT/Apache-2.0 |
-| `insta`, `assert_cmd`, `predicates`, `tempfile`, `wiremock`, `criterion`, `clap_mangen`, `xshell` | Test/dev tooling | — | MIT/Apache-2.0 |
+| `insta`, `assert_cmd`, `predicates`, `tempfile`, `wiremock`, `criterion`, `xshell` | Test/dev tooling | — | MIT/Apache-2.0 |
 | `cargo-deny` (CI tool) | License/advisory gate | manual | MIT/Apache-2.0 |
 
 `unsafe` is forbidden in workspace crates (`#![forbid(unsafe_code)]`); FFI lives in dependencies.

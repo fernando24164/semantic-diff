@@ -51,13 +51,23 @@ pub struct ParseCache {
 
 impl ParseCache {
     /// Open the standard cache location. `None` when no cache root exists
-    /// (no `XDG_CACHE_HOME` and no `HOME`) or it cannot be created.
+    /// (no `SEMD_CACHE_DIR`, no `XDG_CACHE_HOME` and no `HOME`) or it cannot
+    /// be created. `SEMD_CACHE_DIR` replaces the platform root.
     pub fn open_default() -> Option<Self> {
+        if let Some(root) = std::env::var_os("SEMD_CACHE_DIR") {
+            return Self::open_root(PathBuf::from(root));
+        }
         let root = std::env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
-        Self::open_at(root.join("semd").join("v1").join("symbols")).ok()
+        Self::open_root(root.join("semd"))
+    }
+
+    /// Open a cache under `<root>/v1/symbols`. Used by `--cache-dir` and
+    /// `SEMD_CACHE_DIR`.
+    pub fn open_root(root: PathBuf) -> Option<Self> {
+        Self::open_at(root.join("v1").join("symbols")).ok()
     }
 
     /// Open (creating) an explicit cache directory. Used by tests and the

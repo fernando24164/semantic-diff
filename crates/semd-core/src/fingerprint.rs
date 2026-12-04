@@ -21,12 +21,14 @@ pub struct Fingerprint {
     /// Estimated-Jaccard sketch. `None` when `token_count < 20`.
     #[serde(default)]
     pub sketch: Option<MinHash>,
+    /// Number of normalized body tokens.
     pub token_count: u32,
 }
 
 /// 64 × 5-token-shingle MinHash over body tokens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MinHash {
+    /// One minimum per hash seed.
     pub values: [u64; 64],
 }
 

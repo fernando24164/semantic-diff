@@ -37,9 +37,11 @@ fn is_dropped_token(text: &str) -> bool {
 pub struct Token {
     /// Grammar node kind (stable within the pinned grammar).
     pub kind: &'static str,
+    /// Token text, with comments and separators removed.
     pub text: String,
-    /// Byte offsets in the source file (for region filtering).
+    /// Start byte offset in the source file (for region filtering).
     pub start_byte: usize,
+    /// End byte offset in the source file (exclusive).
     pub end_byte: usize,
 }
 

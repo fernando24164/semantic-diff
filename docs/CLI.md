@@ -16,6 +16,7 @@ semd pr [OPTIONS] <REF>
 semd compare [OPTIONS] <REPO_URL> <RANGE>
 semd symbols [OPTIONS] [REVSPEC] [-- <PATH>...]
 semd completions <SHELL>
+semd man
 ```
 
 `semd` with no subcommand is the diff command (delta-style UX). If the first token is not a
@@ -89,14 +90,15 @@ to file names plus semantic rows with `c` (press again to expand), and quits wit
 
 | Flag | Default | Effect |
 |---|---|---|
-| `--config <PATH>` | — | M9+: explicit config file. |
-| `--no-config` | — | M9+: ignore config files. |
-| `--cache-dir <PATH>` | — | M9+: cache location. |
+| `--config <PATH>` | — | Explicit config file (exclusive; skips discovery). |
+| `--no-config` | — | Ignore `semd.toml` and the user config file. |
+| `--cache-dir <PATH>` | platform cache | Parse-cache root. |
 | `--no-cache` | off | Disable the on-disk symbol parse cache. |
 | `--jobs <N>` | rayon default | Parallelism for parsing (must be ≥ 1). |
 | `--exit-code` | off | Exit 1 when any change is present. |
 
-Flags marked M9+ are not implemented yet; the current binary rejects them.
+`--config`, `--no-config`, `completions` and `man` are global: they also work on
+`semd symbols`.
 
 ### Examples
 
@@ -330,16 +332,17 @@ changing types, or changing semantics requires `schema_version` + 1 and a deprec
 
 ## 8. Configuration
 
-**Status:** not implemented; planned for M9. This section describes the intended file format.
+Implemented in M9. Discovery order:
 
-Discovery order (first existing wins per layer; layers merge):
+1. `--config <PATH>` — exclusive: no other file is read.
+2. `$SEMD_CONFIG` — replaces the user layer; the repo file still applies.
+3. `<repo-root>/semd.toml`
+4. `$XDG_CONFIG_HOME/semd/config.toml` (or `~/.config/semd/config.toml`)
+5. built-in defaults
 
-1. `--config <PATH>` (exclusive if given, still merged with CLI flags)
-2. `<repo-root>/semd.toml`
-3. `$XDG_CONFIG_HOME/semd/config.toml` (or `~/.config/semd/config.toml`)
-4. built-in defaults
-
-Precedence: CLI > repo > user > defaults. `--no-config` skips 2–3.
+Precedence: CLI > repo > user > defaults. `--no-config` skips 2–4 and cannot be combined with
+`--config`. Layers merge key by key: a repo file that sets only `theme` keeps the user file's
+other keys.
 
 ```toml
 # semd.toml
@@ -349,31 +352,44 @@ cross_file_min_similarity = 0.85
 rename_threshold = 50              # git file rename similarity (0-100)
 duplicate_body_limit = 2           # identical bodies above this are ambiguous
 chunk_min_lines = 4
+chunk_max_lines = 64
 max_file_bytes = 2_097_152
+max_total_bytes = 67_108_864
+max_symbols_per_file = 5_000
+max_hints_per_file = 50
+max_total_symbols = 200_000
+max_nesting_depth = 12
+max_diff_lines_per_file = 100_000
 languages = ["rust", "python", "typescript", "javascript", "go"]
 
 [render]
-theme = "default"
-width = "auto"
+theme = "default"                  # default | github-dark | ansi | mono
+width = "auto"                     # "auto" or a number (clamped 60-200)
 context = 3
-sort = "status"
-legend = "auto"
-
-[ignore]
-paths = ["vendor/**", "**/*.min.js", "**/generated/**", "**/snapshots/**"]
-
-[github]
-# Token is never read from config; use GITHUB_TOKEN / GH_TOKEN / `gh auth login`.
-api_base = "https://api.github.com"
-cache = "auto"
+sort = "status"                    # status | path
+legend = "auto"                    # "auto" | true | false
 ```
 
 Unknown keys are an error (typo protection). Invalid values are a usage error (exit 2). The full
-set of analysis keys is defined by `AnalysisConfig` in `ARCHITECTURE.md` §5.5; keys omitted above
-use the documented defaults.
-`ignore.paths` removes files from the diff entirely only with `--filter-ignored` (post-v1);
-for v1 it disables semantic analysis but keeps them in raw output. This is deliberate: silently
-hiding changed files is dangerous in review.
+set of analysis keys is defined by `AnalysisConfig` in `ARCHITECTURE.md` §5.5; omitted keys use
+the documented defaults. `[ignore]` and `[github]` are reserved for post-v1; they are rejected
+today rather than silently ignored. Silently hiding changed files is dangerous in review, so
+`ignore.paths` will ship with an explicit opt-in.
+
+Environment overrides for presentation: `SEMD_THEME` (CLI `--theme` wins), `SEMD_CACHE_DIR`
+(`--cache-dir` wins). Config files never contain tokens.
+
+## 8.1 Completions and man page
+
+```bash
+semd completions bash > /tmp/semd.bash
+semd completions zsh  > "${fpath[1]}/_semd"
+semd completions fish > ~/.config/fish/completions/semd.fish
+semd man > /usr/local/share/man/man1/semd.1
+```
+
+`cargo xtask dist` builds the release binary and writes the binary, completions, man page and
+`SHA256SUMS` to `target/distrib/`.
 
 ---
 
@@ -384,9 +400,9 @@ hiding changed files is dangerous in review.
 | `NO_COLOR` | Disable color (unless `--color=always`). |
 | `CLICOLOR_FORCE=1` | Force color when piped. |
 | `TERM=dumb` | Mono output. |
-| `SEMD_CONFIG` | M9+: config path (lower precedence than `--config`). |
-| `SEMD_CACHE_DIR` | M9+: cache root override. |
-| `SEMD_THEME` | M9+: default theme override. |
+| `SEMD_CONFIG` | Config path replacing the user layer (lower precedence than `--config`). |
+| `SEMD_CACHE_DIR` | Cache root override (lower precedence than `--cache-dir`). |
+| `SEMD_THEME` | Default theme override (lower precedence than `--theme`). |
 | `RAYON_NUM_THREADS` | Parsing threads when `--jobs` is absent. |
 | `GITHUB_TOKEN`, `GH_TOKEN` | GitHub API auth. |
 

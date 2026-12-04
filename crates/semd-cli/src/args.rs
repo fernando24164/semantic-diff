@@ -1,15 +1,10 @@
-//! CLI surface for M1–M5 (`docs/CLI.md` §§1–3, §5 subset).
+//! CLI surface (`docs/CLI.md` §§1–3, §5 subset).
 //!
-//! Implemented now: `semd [REVSPEC]`, `semd diff`, `--staged`,
-//! `--from/--to`, `--raw/--stat/--json`, `--theme/--color/--width`,
-//! `--context`, `--no-renames`, `--exit-code`, `--side-by-side`/`--no-side-by-side`,
-//! `--sort`, `--only`, `--min-confidence`, `--expanded`, `--legend`,
-//! `--jobs`, `--no-cache`, `--no-pager`, `semd symbols` (debug, unstable
-//! output).
-//! Deferred: `pr`, `compare`, `completions` (stubs that fail cleanly with
-//! exit 2), config-file flags (M9).
+//! Deferred: `pr` and `compare` (M7 stubs that fail cleanly with exit 2).
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+
+use crate::config_load::ConfigArgs;
 
 /// Semantic git diff for humans and coding agents.
 #[derive(Debug, Parser)]
@@ -22,6 +17,10 @@ pub struct Cli {
     /// Diff options for `semd [REVSPEC] [-- paths]`.
     #[command(flatten)]
     pub diff: DiffArgs,
+
+    /// Config file selection.
+    #[command(flatten)]
+    pub config: ConfigArgs,
 }
 
 #[derive(Debug, Subcommand)]
@@ -34,8 +33,10 @@ pub enum Command {
     Compare(StubCompareArg),
     /// Dump the extracted symbol tree for one revision (unstable output).
     Symbols(SymbolsArgs),
-    /// Generate shell completions (not implemented until M9).
-    Completions(StubCompletionsArg),
+    /// Generate shell completions on stdout.
+    Completions(CompletionsArgs),
+    /// Generate the roff man page on stdout.
+    Man,
 }
 
 #[derive(Debug, Args)]
@@ -63,8 +64,10 @@ pub struct SymbolsArgs {
 }
 
 #[derive(Debug, Args)]
-pub struct StubCompletionsArg {
-    pub shell: Option<String>,
+pub struct CompletionsArgs {
+    /// Target shell.
+    #[arg(value_enum)]
+    pub shell: clap_complete::Shell,
 }
 
 /// Options for the diff command.
@@ -136,9 +139,9 @@ pub struct DiffArgs {
     #[arg(long, default_value_t = 0.0)]
     pub min_confidence: f32,
 
-    /// File grouping order.
-    #[arg(long, value_enum, default_value_t = SortArg::Status)]
-    pub sort: SortArg,
+    /// File grouping order (default: status, or `[render] sort`).
+    #[arg(long, value_enum)]
+    pub sort: Option<SortArg>,
 
     /// Output palette.
     #[arg(long, value_enum)]
@@ -149,9 +152,9 @@ pub struct DiffArgs {
     /// Output width (60–200). Defaults to the terminal width, else 100.
     #[arg(long)]
     pub width: Option<usize>,
-    /// Context lines around raw hunk changes.
-    #[arg(long, default_value_t = 3)]
-    pub context: u32,
+    /// Context lines around raw hunk changes (default: 3, or `[render] context`).
+    #[arg(long)]
+    pub context: Option<u32>,
 
     /// Disable file rename/move detection (`git --no-renames`).
     #[arg(long)]
@@ -169,6 +172,9 @@ pub struct DiffArgs {
     /// Disable the on-disk symbol parse cache.
     #[arg(long)]
     pub no_cache: bool,
+    /// Parse-cache root (default: `$XDG_CACHE_HOME/semd/v1/symbols`).
+    #[arg(long)]
+    pub cache_dir: Option<std::path::PathBuf>,
 
     /// Exit 1 when any change is present.
     #[arg(long)]
