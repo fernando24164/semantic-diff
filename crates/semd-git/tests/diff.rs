@@ -168,6 +168,8 @@ fn binary_files_are_skipped_with_reason() {
     assert!(!files[0].warnings.is_empty());
 }
 
+// Windows has no executable bit, so the mode cannot change.
+#[cfg(unix)]
 #[test]
 fn mode_change_is_modified_without_hunks() {
     let t = TestRepo::init();
