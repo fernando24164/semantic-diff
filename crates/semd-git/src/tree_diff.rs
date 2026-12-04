@@ -28,7 +28,9 @@ pub type RawFileChange = FileChange;
 /// What to diff.
 #[derive(Debug, Clone)]
 pub struct DiffRequest {
+    /// Base endpoint.
     pub base: Target,
+    /// Head endpoint.
     pub head: Target,
     /// Git pathspec filters (empty = everything).
     pub paths: Vec<String>,
@@ -49,6 +51,8 @@ pub struct DiffRequest {
 }
 
 impl DiffRequest {
+    /// Build a request with the documented defaults (renames on, untracked
+    /// on, 50% rename threshold).
     pub fn new(base: Target, head: Target) -> Self {
         Self {
             base,

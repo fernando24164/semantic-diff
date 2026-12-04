@@ -14,18 +14,26 @@ use super::{
 /// One file in a commit tree.
 #[derive(Debug, Clone)]
 pub struct TreeEntry {
+    /// Path relative to the worktree root.
     pub path: RepoPath,
+    /// Blob id in the commit tree.
     pub blob: BlobId,
+    /// File bytes, absent when skipped.
     pub bytes: Option<Vec<u8>>,
     /// Why the content is absent (oversize, binary, submodule).
     pub skip: Option<TreeSkip>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why a tree entry has no content.
 pub enum TreeSkip {
+    /// Over the per-file byte cap.
     TooLarge,
+    /// Binary content.
     Binary,
+    /// Git submodule entry.
     Submodule,
+    /// The path is not valid UTF-8.
     NonUtf8Path,
     /// Not read: the running total would exceed the budget.
     TotalBudget,

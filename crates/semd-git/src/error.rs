@@ -10,7 +10,12 @@ pub enum GitError {
 
     /// The revspec string itself is malformed (`a..`, `..b`, empty parts).
     #[error("invalid revspec '{spec}': {reason}")]
-    InvalidRevspec { spec: String, reason: &'static str },
+    InvalidRevspec {
+        /// The offending revspec.
+        spec: String,
+        /// Why it is malformed.
+        reason: &'static str,
+    },
 
     /// The revspec parsed but matched no commit.
     #[error("revspec '{0}' did not match any commit")]
@@ -39,7 +44,12 @@ pub enum GitError {
     /// A single file could not be read; the diff continues without it.
     /// (Surfaced per-file as `AnalysisState::Failed`, not as this error.)
     #[error("cannot read '{path}': {message}")]
-    UnreadableFile { path: String, message: String },
+    UnreadableFile {
+        /// File that could not be read.
+        path: String,
+        /// Underlying error.
+        message: String,
+    },
 
     /// Anything else from libgit2.
     #[error("git error: {0}")]

@@ -2,6 +2,7 @@
 
 use std::io::{IsTerminal as _, Write as _};
 
+use clap::CommandFactory as _;
 use semd_git::{DiffRequest, Repo, RevSpec};
 use semd_render::{
     filter::DeltaKinds, layout, theme, RenderError, RenderMode, RenderOptions, SortOrder,
@@ -12,13 +13,51 @@ use crate::{args::*, config_load, exit};
 /// Run the CLI. Returns the process exit code; all errors are already
 /// reported as `semd: error: ...` on stderr.
 pub fn run(cli: Cli) -> i32 {
-    match cli.command {
-        None => run_diff(cli.diff),
-        Some(Command::Diff(args)) => run_diff(args),
+    let Cli {
+        command,
+        diff,
+        config,
+    } = cli;
+    match command {
+        None => run_diff(diff, &config),
+        Some(Command::Diff(args)) => run_diff(args, &config),
         Some(Command::Pr(_)) => stub("semd pr is not implemented until M7"),
         Some(Command::Compare(_)) => stub("semd compare is not implemented until M7"),
-        Some(Command::Symbols(args)) => run_symbols(args),
-        Some(Command::Completions(_)) => stub("semd completions is not implemented until M9"),
+        Some(Command::Symbols(args)) => run_symbols(args, &config),
+        Some(Command::Completions(args)) => run_completions(args),
+        Some(Command::Man) => run_man(),
+    }
+}
+
+fn run_completions(args: CompletionsArgs) -> i32 {
+    let mut command = Cli::command();
+    match generate_to_stdout(|out| {
+        clap_complete::generate(args.shell, &mut command, "semd", out);
+        Ok(())
+    }) {
+        Ok(()) => exit::SUCCESS,
+        Err(code) => code,
+    }
+}
+
+fn run_man() -> i32 {
+    let man = clap_mangen::Man::new(Cli::command());
+    match generate_to_stdout(|out| man.render(out)) {
+        Ok(()) => exit::SUCCESS,
+        Err(code) => code,
+    }
+}
+
+/// Run a generator directly against stdout, mapping a closed pipe to success.
+fn generate_to_stdout(
+    generate: impl FnOnce(&mut dyn std::io::Write) -> std::io::Result<()>,
+) -> Result<(), i32> {
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    match generate(&mut out) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Err(exit::SUCCESS),
+        Err(e) => Err(fail(&format!("cannot write output: {e}"))),
     }
 }
 
@@ -27,11 +66,13 @@ fn stub(message: &str) -> i32 {
     exit::ERROR
 }
 
-fn run_diff(args: DiffArgs) -> i32 {
-    let mut config = match config_load::load() {
+fn run_diff(args: DiffArgs, config_args: &config_load::ConfigArgs) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let loaded = match config_load::load(config_args, &cwd) {
         Ok(c) => c,
         Err(e) => return fail(&e),
     };
+    let mut config = loaded.analysis;
     match parse_languages(args.lang.as_deref()) {
         Ok(Some(langs)) => config.languages = langs,
         Ok(None) => {}
@@ -63,7 +104,6 @@ fn run_diff(args: DiffArgs) -> i32 {
         return fail(&e);
     }
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let repo = match Repo::discover(&cwd) {
         Ok(r) => r,
         Err(e) => return fail(&e.to_string()),
@@ -81,7 +121,7 @@ fn run_diff(args: DiffArgs) -> i32 {
     req.max_file_bytes = config.max_file_bytes;
     req.max_total_bytes = config.max_total_bytes;
     req.max_diff_lines_per_file = config.max_diff_lines_per_file;
-    req.context = args.context;
+    req.context = args.context.or(loaded.render.context).unwrap_or(3);
 
     let files = match repo.diff(&req) {
         Ok(f) => f,
@@ -121,6 +161,8 @@ fn run_diff(args: DiffArgs) -> i32 {
     }
     let cache = if args.no_cache {
         None
+    } else if let Some(root) = args.cache_dir.clone() {
+        semd_parse::ParseCache::open_root(root)
     } else {
         semd_parse::ParseCache::open_default()
     };
@@ -143,25 +185,38 @@ fn run_diff(args: DiffArgs) -> i32 {
         },
         stdout_is_tty,
     );
-    let width = layout::resolve_width(args.width, stdout_tty_width());
+    let theme = match (args.theme, std::env::var("SEMD_THEME").ok()) {
+        (Some(ThemeArg::Default), _) => theme::Theme::Default,
+        (Some(ThemeArg::GithubDark), _) => theme::Theme::GithubDark,
+        (Some(ThemeArg::Ansi), _) => theme::Theme::Ansi,
+        (Some(ThemeArg::Mono), _) => theme::Theme::Mono,
+        (None, Some(value)) => match config_load::parse_theme(&value) {
+            Ok(theme) => theme,
+            Err(e) => return fail(&format!("SEMD_THEME: {e}")),
+        },
+        (None, None) => loaded.render.theme.unwrap_or(theme::Theme::Default),
+    };
+    let width = layout::resolve_width(args.width.or(loaded.render.width), stdout_tty_width());
+    let sort = match args.sort {
+        Some(SortArg::Status) => SortOrder::Status,
+        Some(SortArg::Path) => SortOrder::Path,
+        None => loaded.render.sort.unwrap_or(SortOrder::Status),
+    };
+    let legend = match (args.legend, args.no_legend) {
+        (true, _) => true,
+        (_, true) => false,
+        (false, false) => loaded.render.legend.unwrap_or(stdout_is_tty),
+    };
     let opts = RenderOptions {
         mode,
-        theme: match args.theme.unwrap_or(ThemeArg::Default) {
-            ThemeArg::Default => theme::Theme::Default,
-            ThemeArg::GithubDark => theme::Theme::GithubDark,
-            ThemeArg::Ansi => theme::Theme::Ansi,
-            ThemeArg::Mono => theme::Theme::Mono,
-        },
+        theme,
         color_enabled,
         width,
         side_by_side: !args.no_side_by_side,
         summary_only: false,
-        legend: args.legend || (!args.no_legend && stdout_is_tty),
+        legend,
         expanded: args.expanded,
-        sort: match args.sort {
-            SortArg::Status => SortOrder::Status,
-            SortArg::Path => SortOrder::Path,
-        },
+        sort,
         only,
         min_confidence: args.min_confidence,
     };
@@ -439,9 +494,10 @@ fn extract_symbol_file<'a>(
 /// Debug command: dump the extracted symbol tree for one commit revision.
 /// Output format is explicitly unstable (ADR-0004); parse `--json` only in
 /// tests, never in integrations.
-fn run_symbols(args: SymbolsArgs) -> i32 {
-    let config = match config_load::load() {
-        Ok(c) => c,
+fn run_symbols(args: SymbolsArgs, config_args: &config_load::ConfigArgs) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
+    let config = match config_load::load(config_args, &cwd) {
+        Ok(c) => c.analysis,
         Err(e) => return fail(&e),
     };
 
@@ -454,7 +510,6 @@ fn run_symbols(args: SymbolsArgs) -> i32 {
         Err(e) => return fail(&e.to_string()),
     };
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| ".".into());
     let repo = match Repo::discover(&cwd) {
         Ok(r) => r,
         Err(e) => return fail(&e.to_string()),

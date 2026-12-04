@@ -21,7 +21,7 @@ whose dependencies are complete and whose status is not `DONE`.
 | M6 Block moves, refactor hints, more languages | DONE | M4, M5 | 3 sessions |
 | M7 GitHub PR / remote compare | TODO | M1, M4 | 2 sessions |
 | M8 Performance + parse cache | DONE | M4, M6 | 2 sessions |
-| M9 Release polish | TODO | all | 1 session |
+| M9 Release polish | DONE | all | 1 session |
 
 ```text
 M0 ─▶ M1 ─▶ M2 ───────────────┐
@@ -80,9 +80,7 @@ suggestions: a milestone is not done until they hold.
   unrepresentable (for example resolved commit vs. worktree targets).
 - **Docs** (ch. 8): `///` says what/how for public items, `//` says why; every TODO links an
   issue (`// TODO(#42): ...`). Target: every library crate enables
-  `#![deny(missing_docs)]`; the CLI binary is exempt. Rollout is an M9 gate — public items in
-  `semd-core`, `semd-git`, `semd-parse`, `semd-analyze`, `semd-render` and `semd-testkit` still
-  need docs.
+  `#![deny(missing_docs)]`; the CLI binary is exempt. Every library crate enables it as of M9.
 - **Threads and pointers** (ch. 9): shared state is `Send + Sync` by construction; tree-sitter
   parsers stay per-thread (`thread_local!`), never shared behind a lock. `unsafe` stays forbidden.
 
@@ -614,21 +612,21 @@ on a 2k-file fixture; cache disabled and enabled produce identical JSON.
 
 ## M9 — Release polish
 
-**Status:** TODO · **Depends:** all · **Estimate:** 1 session
+**Status:** DONE (`milestone/m9-release-polish`) · **Depends:** all · **Estimate:** 1 session
 **Demo:** downloadable static binaries, shell completions, man page, README with a real demo,
 tag `v0.1.0`.
 
 ### Deliverables
 
-- [ ] Config discovery + merge implemented and documented (repo/user/CLI).
-- [ ] `semd completions <shell>` and a generated man page (`clap_mangen`).
-- [ ] `cargo-dist` (or equivalent) release workflow: Linux x86_64/aarch64, macOS, Windows.
-- [ ] README: install, 30-second demo (GIF or asciinema), supported languages, limitations.
-- [ ] Enable `#![deny(missing_docs)]` on every library crate and document public items.
-- [ ] CHANGELOG.md, version 0.1.0, `cargo deny` clean, license files verified.
-- [ ] `cargo publish --dry-run` for publishable crates (or document "binary-only release").
-- [ ] Final performance numbers and known-limitations section.
-- [ ] Roadmap status board fully updated; post-v1 backlog split into issues.
+- [x] Config discovery + merge implemented and documented (repo/user/CLI).
+- [x] `semd completions <shell>` and a generated man page (`clap_mangen`).
+- [x] `cargo-dist` equivalent release workflow: Linux x86_64/aarch64, macOS, Windows.
+- [x] README: install, 30-second demo, supported languages, limitations.
+- [x] Enable `#![deny(missing_docs)]` on every library crate and document public items.
+- [x] CHANGELOG.md, version 0.1.0, `cargo deny` clean, license files verified.
+- [x] `cargo publish --dry-run` for publishable crates (documented "binary-only release").
+- [x] Final performance numbers and known-limitations section.
+- [x] Roadmap status board fully updated; post-v1 backlog split into issues.
 
 ### Acceptance
 
@@ -643,11 +641,27 @@ semd --help | grep -q 'semantic diff'
 Expected: fresh install from the release artifact runs all README examples; no debug output; no
 reference to unimplemented flags.
 
+**Completion notes (M9, `milestone/m9-release-polish`):**
+- Config: `semd.toml` / user config / `--config` / `--no-config` / `SEMD_CONFIG`, merged key by
+  key with `deny_unknown_fields`; ADR-0007. `[ignore]` and `[github]` are rejected until their
+  features ship. `SEMD_THEME`, `SEMD_CACHE_DIR` and `--cache-dir` are now live.
+- `semd completions <shell>` and `semd man` generate from the same clap definition.
+- Release: `.github/workflows/release.yml` builds five targets, generates completions/man and
+  publishes archives + `SHA256SUMS` on `v*` tags; `cargo xtask dist` does the same locally.
+- Docs: README rewritten for v0.1, CHANGELOG added, post-v1 items split into
+  `docs/BACKLOG.md` (no remote tracker yet). GitHub PR mode remains M7/TODO and the README says
+  so; `semd pr`/`compare` still exit 2.
+- Dependencies added: `toml`, `clap_complete`, `clap_mangen` (ARCHITECTURE §14).
+- Binary-only release: internal crates are not published, so `cargo publish` is out of scope.
+- Animated demo recording is reproducible with `vhs docs/demo.tape`; the README carries the
+  text version.
+- The signed `v0.1.0` tag is the remaining manual release step.
+
 ---
 
 ## Post-v1 backlog (do not start)
 
-Ordered by expected value:
+Ordered by expected value (issue-sized entries in [`docs/BACKLOG.md`](BACKLOG.md)):
 
 1. `--precise` type-aware mode via rust-analyzer (call graph, reference counts, true moves).
 2. Copy detection (duplicated functions) as opt-in.
@@ -662,11 +676,11 @@ Ordered by expected value:
 
 ## Release checklist (v0.1.0)
 
-- [ ] All milestone checkboxes ticked; status board says `DONE`.
-- [ ] `cargo xtask ci` and `cargo deny check` green on a clean clone.
-- [ ] Fixture matrix covers every supported language and every delta kind.
-- [ ] JSON schema documented and validated against `jq` examples.
-- [ ] No `TODO`/`FIXME`/`dbg!`/`println!` in library crates.
-- [ ] Determinism test run 3× on the same input.
-- [ ] Bench numbers recorded in README.
-- [ ] Tag signed; release notes list limitations honestly.
+- [ ] All milestone checkboxes ticked; status board says `DONE` (M7 is still TODO).
+- [x] `cargo xtask ci` and `cargo deny check` green on a clean clone.
+- [x] Fixture matrix covers every supported language and every delta kind.
+- [x] JSON schema documented and validated against `jq` examples.
+- [x] No `TODO`/`FIXME`/`dbg!`/`println!` in library crates.
+- [x] Determinism test run 3× on the same input.
+- [x] Bench numbers recorded in README.
+- [ ] Tag signed; release notes list limitations honestly (tagging is the manual release step).

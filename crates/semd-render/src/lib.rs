@@ -6,6 +6,7 @@
 //! and word-level highlights are M5 features of the semantic/raw views.
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod filter;
 pub mod json;
@@ -25,25 +26,35 @@ pub use theme::{ColorChoice, Theme};
 /// Which renderer to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderMode {
+    /// Unified raw diff.
     Raw,
+    /// Per-file summary table.
     Stat,
+    /// Pretty-printed JSON document.
     Json,
+    /// Single-line JSON document.
     JsonCompact,
+    /// TOON document for LLM prompts.
     Toon,
+    /// Semantic file/symbol view (default).
     Semantic,
 }
 
 /// File grouping order (`--sort`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortOrder {
+    /// Group by status, then path.
     Status,
+    /// Sort by head-side path.
     Path,
 }
 
 /// Everything a renderer needs to know about presentation.
 #[derive(Debug, Clone)]
 pub struct RenderOptions {
+    /// Renderer to run.
     pub mode: RenderMode,
+    /// Palette (ignored by JSON/stat/Toon).
     pub theme: Theme,
     /// Whether ANSI escapes may be emitted. The CLI computes this from
     /// `--color`, `NO_COLOR`, `TERM` and TTY detection.
@@ -59,6 +70,7 @@ pub struct RenderOptions {
     pub legend: bool,
     /// Do not collapse long symbol lists (`--expanded`).
     pub expanded: bool,
+    /// File grouping order.
     pub sort: SortOrder,
     /// Detail kinds kept by `--only`; filters apply to semantic and JSON.
     pub only: DeltaKinds,
@@ -87,10 +99,13 @@ impl Default for RenderOptions {
 /// Render errors: only I/O/serialization can fail.
 #[derive(Debug, thiserror::Error)]
 pub enum RenderError {
+    /// Writing to the output sink failed.
     #[error("i/o error while rendering: {0}")]
     Io(#[from] std::io::Error),
+    /// JSON serialization failed.
     #[error("json serialization failed: {0}")]
     Json(#[from] serde_json::Error),
+    /// TOON serialization failed.
     #[error("toon serialization failed: {0}")]
     Toon(String),
 }

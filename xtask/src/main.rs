@@ -6,6 +6,8 @@
 //!   commits and compare the real binary's `--json` (subset) and mono raw
 //!   output (byte-exact) against `facts.json` / `stdout.txt`.
 //! - `cargo xtask bench` — cold/warm parse-cache table over synthetic files.
+//! - `cargo xtask dist` — release binary + completions + man page + checksums
+//!   under `target/distrib/`.
 
 #![forbid(unsafe_code)]
 
@@ -23,7 +25,7 @@ use semd_testkit::{assert_subset, load_facts, load_stdout, materialize, syntheti
 fn main() {
     let mut args = std::env::args().skip(1);
     let task = args.next().unwrap_or_else(|| {
-        eprintln!("usage: cargo xtask <ci|test|fixtures [--filter <substr>]|bench>");
+        eprintln!("usage: cargo xtask <ci|test|fixtures [--filter <substr>]|bench|dist>");
         std::process::exit(2);
     });
     // `cargo xtask fixtures --filter rust` only runs fixtures whose path
@@ -48,8 +50,9 @@ fn main() {
         "test" => test(),
         "fixtures" => fixtures(filter.as_deref()),
         "bench" => bench(),
+        "dist" => dist(),
         other => {
-            eprintln!("xtask: unknown task '{other}'; expected ci|test|fixtures|bench");
+            eprintln!("xtask: unknown task '{other}'; expected ci|test|fixtures|bench|dist");
             2
         }
     };
@@ -107,6 +110,84 @@ fn ci() -> i32 {
 
 fn test() -> i32 {
     run("cargo", &["test", "--workspace"], &workspace_root())
+}
+
+/// Build a local release bundle: binary, completions, man page, checksums.
+/// `cargo-dist`/the release workflow uploads the same layout.
+fn dist() -> i32 {
+    let root = workspace_root();
+    let code = run("cargo", &["build", "--release", "-p", "semd-cli"], &root);
+    if code != 0 {
+        return code;
+    }
+    let out_dir = root.join("target").join("distrib");
+    if let Err(e) = std::fs::create_dir_all(&out_dir) {
+        eprintln!("xtask: cannot create {}: {e}", out_dir.display());
+        return 1;
+    }
+    let exe = if cfg!(windows) { "semd.exe" } else { "semd" };
+    let built = root.join("target").join("release").join(exe);
+    let bin = out_dir.join(exe);
+    if let Err(e) = std::fs::copy(&built, &bin) {
+        eprintln!("xtask: cannot copy {}: {e}", built.display());
+        return 1;
+    }
+    for (args, name) in [
+        (vec!["completions", "bash"], "semd.bash"),
+        (vec!["completions", "zsh"], "_semd"),
+        (vec!["completions", "fish"], "semd.fish"),
+        (vec!["man"], "semd.1"),
+    ] {
+        let output = Command::new(&bin).args(&args).output();
+        match output {
+            Ok(output) if output.status.success() => {
+                if let Err(e) = std::fs::write(out_dir.join(name), output.stdout) {
+                    eprintln!("xtask: cannot write {name}: {e}");
+                    return 1;
+                }
+            }
+            Ok(output) => {
+                eprintln!("xtask: `semd {}` failed: {}", args.join(" "), output.status);
+                return 1;
+            }
+            Err(e) => {
+                eprintln!("xtask: cannot run {}: {e}", bin.display());
+                return 1;
+            }
+        }
+    }
+    if let Err(e) = write_checksums(&out_dir) {
+        eprintln!("xtask: cannot write SHA256SUMS: {e}");
+        return 1;
+    }
+    println!("dist: artifacts in {}", out_dir.display());
+    0
+}
+
+fn write_checksums(dir: &Path) -> std::io::Result<()> {
+    let mut names = vec![
+        "semd.bash".to_owned(),
+        "semd.fish".to_owned(),
+        "semd.1".to_owned(),
+        "_semd".to_owned(),
+    ];
+    names.push(if cfg!(windows) { "semd.exe" } else { "semd" }.to_owned());
+    let output = Command::new("sha256sum")
+        .args(&names)
+        .current_dir(dir)
+        .output()
+        .or_else(|_| {
+            Command::new("shasum")
+                .arg("-a")
+                .arg("256")
+                .args(&names)
+                .current_dir(dir)
+                .output()
+        })?;
+    if !output.status.success() {
+        return Err(std::io::Error::other("checksum tool failed"));
+    }
+    std::fs::write(dir.join("SHA256SUMS"), output.stdout)
 }
 
 /// Cold vs warm parse-cache timings. Synthetic in-memory files, so the

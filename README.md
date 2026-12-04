@@ -12,18 +12,40 @@
 It aims for delta's visual polish **plus** a semantic layer. Every inferred fact carries a
 confidence value, and the raw diff is always one flag away (`--raw`).
 
-> **Status:** design + roadmap. The folder structure, public contracts and milestone plan are
-> defined in [`docs/`](docs/). No Rust code has been written yet.
+> **Status:** v0.1.0. Local git diffs, five languages, semantic/render/JSON/TOON output and the
+> release pipeline are implemented. GitHub PR mode (`semd pr`, `semd compare`) is still planned
+> (M7) and fails cleanly with exit 2.
 
 ---
 
-## Target output
+## Install
+
+Prebuilt binaries (Linux x86_64/aarch64, macOS x86_64/aarch64, Windows x86_64) are attached to
+each tagged release. Each archive contains the `semd` binary, shell completions and `semd.1`.
+
+From source (Rust 1.80+):
+
+```bash
+cargo install --path crates/semd-cli
+# or build the local release bundle (binary + completions + man page + checksums)
+cargo xtask dist && ./target/distrib/semd --version
+```
+
+The v0.1 crates are internal: releases are binary-only, so `cargo publish` is not part of the
+release process.
+
+---
+
+## Quick start
+
+```console
+$ cd your-repo
+$ semd main...feature
+```
 
 Default mode, `--theme mono` (real output is colorized):
 
 ```text
-$ semd main...feature
-
   semantic diff  main...feature   (merge-base 4f2a1c9)
   5 files changed   +212 −67
   files:   1 moved · 1 added · 3 modified
@@ -47,39 +69,95 @@ Changed bodies and loose hunks render as two columns — past on the left, prese
 `--no-side-by-side` restores unified output. On a terminal, long output opens a pager: scroll
 with arrows or `j`/`k`, search with `/` (matches stay highlighted, `n`/`N` repeat, `Esc`
 clears), open or close the colour-coded folder explorer with `m`, collapse all diff bodies to
-file names plus semantic analysis with `c` (again to expand), and quit with `q` or `Ctrl-D`
+file names plus semantic analysis with `c`, and quit with `q` or `Ctrl-D`
 (`--no-pager` prints directly).
 
-Run it against a GitHub PR without cloning by hand:
+Common forms:
 
-```console
-$ semd pr rust-lang/rust#123456
-$ semd compare https://github.com/owner/repo main...feature-x
+```bash
+semd                                  # working tree vs HEAD, like git diff
+semd --staged                         # review staged changes before commit
+semd main...feature                   # PR-style review (merge-base)
+semd HEAD~3..HEAD -- src/             # only a subtree
+semd main...feature --raw             # plain unified diff
+semd main...feature --json | jq .summary
+semd main...feature --toon | pbcopy   # compact structured input for an LLM
 ```
 
-Machine-readable output, stable and versioned:
+---
+
+## Semantics
+
+`semd` parses both revisions with tree-sitter, fingerprints symbols (body / shape / signature /
+docs), matches them across the whole diff, and explains the deltas. When the analysis is
+uncertain it says so instead of guessing silently.
+
+| Language | Extensions | Detects |
+|---|---|---|
+| Rust | `.rs` | functions, methods, structs, enums, traits, impls, modules, consts/statics, type aliases, macros |
+| Python | `.py`, `.pyi` | functions, methods, classes, decorators |
+| TypeScript | `.ts`, `.tsx` | functions, methods, interfaces, classes, arrow-function consts |
+| JavaScript | `.js`, `.jsx`, `.mjs`, `.cjs` | functions, methods, classes, arrow-function consts |
+| Go | `.go` | functions, receiver methods, types |
+
+Files in other languages are shown as raw diffs with an explicit skip reason. Binary, oversized,
+submodule, LFS-pointer and non-UTF-8 paths are surfaced the same way — never silently dropped.
+
+**It is heuristic, not type-aware** in v1. No compiler, no LSP, no build required. Type-aware
+precision (`--precise` via rust-analyzer) is a post-v1 extension.
+
+---
+
+## Configuration
+
+`semd` reads `semd.toml` from the worktree root, then the user config at
+`$XDG_CONFIG_HOME/semd/config.toml`. CLI flags win. `--config <PATH>` selects one file
+exclusively; `--no-config` ignores files; `SEMD_CONFIG` replaces the user layer.
+
+```toml
+[analysis]
+min_similarity = 0.82
+cross_file_min_similarity = 0.85
+rename_threshold = 50
+languages = ["rust", "python", "typescript", "javascript", "go"]
+
+[render]
+theme = "default"      # default | github-dark | ansi | mono
+width = "auto"         # "auto" or a number
+context = 3
+sort = "status"        # status | path
+legend = "auto"        # "auto" | true | false
+```
+
+Unknown keys and invalid values are usage errors (exit 2). The full key list, precedence and
+environment variables are in [`docs/CLI.md`](docs/CLI.md) §8.
+
+---
+
+## Completions and man page
+
+```bash
+semd completions bash > /tmp/semd.bash && bash -n /tmp/semd.bash
+semd completions zsh  > "${fpath[1]}/_semd"
+semd completions fish > ~/.config/fish/completions/semd.fish
+semd man > /usr/local/share/man/man1/semd.1
+```
+
+---
+
+## Machine-readable output
+
+JSON is stable and versioned; `--toon` carries the same document in a compact form for LLM
+prompts.
 
 ```console
 $ semd --json | jq '.summary.symbols'
 $ semd --toon                    # same document, compact for LLM prompts
 ```
 
----
-
-## Why not just `git diff -M`?
-
-Git detects renamed **files**. It does not know that:
-
-- `parse_jwt()` in `auth.rs` became `parse_token()` in `session.rs`
-- `handle_request()` lost 12 lines that now form a new `validate_body()` function
-- 41 unchanged lines moved from one file to another
-
-`semd` parses both revisions with tree-sitter, fingerprints symbols (body / shape / signature /
-docs), matches them across the whole diff, and then explains the deltas. When the analysis is
-uncertain it says so instead of guessing silently.
-
-**It is heuristic, not type-aware** in v1. No compiler, no LSP, no build required. Type-aware
-precision (`--precise` via rust-analyzer) is a post-v1 extension.
+The JSON contract, delta kinds and confidence/evidence fields are documented in
+[`docs/CLI.md`](docs/CLI.md) §6–7. `semd symbols` output is explicitly unstable and meant for
+debugging.
 
 ---
 
@@ -95,9 +173,29 @@ precision (`--precise` via rust-analyzer) is a post-v1 extension.
 | 5,000 | 150,000 | 803 ms | 191 ms | 4.2× |
 
 Warm runs read symbols from `$XDG_CACHE_HOME/semd/v1/symbols` instead of parsing; `--no-cache`
-disables the cache and `--jobs N` controls parallelism (`RAYON_NUM_THREADS` applies otherwise).
-The full end-to-end targets (git ingestion included) are in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §11.
+disables the cache, `--cache-dir` moves it, and `--jobs N` controls parallelism
+(`RAYON_NUM_THREADS` applies otherwise). The full end-to-end targets (git ingestion included) are
+in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §11.
+
+---
+
+## Known limitations
+
+- Heuristics can be wrong on generated/minified code, heavy macros and duplicated boilerplate.
+  Mitigation: ambiguity guard, confidence labels, `--min-confidence`, raw fallback.
+- Rust macros are opaque; code generated by macros is not analyzed.
+- No type resolution: a moved generic helper may be matched to a similar one in another crate.
+- Non-UTF-8 source is lossy-decoded with a warning; non-UTF-8 paths are shown lossily but skipped
+  with an explicit reason.
+- SHA-256 repositories are unsupported in v1.
+- Working-tree rename detection inherits libgit2's limitations.
+- GitHub PR / remote compare mode is not in v0.1 (`semd pr`, `semd compare` exit 2).
+- The macOS and Windows release archives are built by CI but receive less manual testing than
+  Linux.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §16 and [`CHANGELOG.md`](CHANGELOG.md).
+
+---
 
 ## Documentation map
 
@@ -108,10 +206,8 @@ The full end-to-end targets (git ingestion included) are in
 | [`docs/CLI.md`](docs/CLI.md) | Command surface, flags, config file, JSON schema, exit codes |
 | [`docs/LLM-PLAYBOOK.md`](docs/LLM-PLAYBOOK.md) | How an agent should execute one milestone safely |
 | [`docs/ADR/`](docs/ADR/) | Architectural decisions and their rationale |
+| [`docs/BACKLOG.md`](docs/BACKLOG.md) | Post-v1 work, ordered by expected value |
 | [`AGENTS.md`](AGENTS.md) | Short entry point and non-negotiables for coding agents |
-
-Start here if you are an agent: **`AGENTS.md` → `docs/ROADMAP.md` (pick the next unfinished
-milestone) → `docs/ARCHITECTURE.md` (the relevant sections) → implement.**
 
 ---
 
@@ -119,9 +215,10 @@ milestone) → `docs/ARCHITECTURE.md` (the relevant sections) → implement.**
 
 - Replacing `git diff` for patch generation.
 - Type checking, compilation, or build-system integration.
-- Storing state in the repo, running hooks, or modifying the working tree.
+- Storing state in the repo, running hooks, or modifying the working tree (the parse cache lives
+  under the user cache dir).
 - GUI. Terminal output only (a TUI is post-v1).
 
 ## License
 
-MIT OR Apache-2.0 (planned).
+MIT OR Apache-2.0. See [`LICENSE-MIT`](LICENSE-MIT) and [`LICENSE-APACHE`](LICENSE-APACHE).

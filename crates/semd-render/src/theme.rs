@@ -6,17 +6,24 @@
 /// Output palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Theme {
+    /// Truecolor default palette.
     Default,
+    /// GitHub-dark truecolor palette.
     GithubDark,
+    /// 16-color ANSI fallback.
     Ansi,
+    /// No escapes; ASCII tags in human output.
     Mono,
 }
 
 /// `--color` choice from the CLI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColorChoice {
+    /// Color when stdout is a TTY and `NO_COLOR` is unset.
     Auto,
+    /// Always emit ANSI escapes.
     Always,
+    /// Never emit ANSI escapes.
     Never,
 }
 
@@ -108,6 +115,7 @@ pub struct Styler {
 }
 
 impl Styler {
+    /// Build a styler for `theme`; mono never emits escapes.
     pub fn new(theme: Theme, color_enabled: bool) -> Self {
         let palette = match theme {
             Theme::Default => DEFAULT_PALETTE,

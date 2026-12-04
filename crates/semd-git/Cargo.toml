@@ -6,11 +6,11 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-semd-core = { path = "../semd-core" }
+semd-core = { path = "../semd-core", version = "0.1.0" }
 git2.workspace = true
 similar.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-semd-testkit = { path = "../semd-testkit" }
+semd-testkit = { path = "../semd-testkit", version = "0.1.0" }
 tempfile.workspace = true

@@ -20,15 +20,21 @@ use crate::{
 /// One raw file plus its source texts (assembled by the caller, which owns
 /// revision access — `semd-analyze` never touches git or the filesystem).
 pub struct FileInput {
+    /// Raw git change.
     pub change: semd_core::FileChange,
+    /// Base-side source text, when the caller could read it.
     pub old_text: Option<String>,
+    /// Head-side source text, when the caller could read it.
     pub new_text: Option<String>,
 }
 
 /// Everything `analyze` needs: endpoints plus per-file inputs.
 pub struct RawDiff {
+    /// Base revision.
     pub base: Revision,
+    /// Head revision.
     pub head: Revision,
+    /// Per-file changes and texts.
     pub files: Vec<FileInput>,
 }
 

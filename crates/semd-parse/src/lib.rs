@@ -5,6 +5,7 @@
 //! `semd-analyze` must not change.
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod cache;
 pub mod error;
@@ -23,7 +24,9 @@ pub use registry::{detect_language, Language};
 /// One parsed file: sorted symbols with local ids.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ParsedFile {
+    /// Detected language.
     pub language: LanguageId,
+    /// Symbols in source order.
     pub symbols: Vec<semd_core::Symbol>,
     /// True when tree-sitter reported an `ERROR`/`MISSING` node: the symbol
     /// list is best-effort for this file.

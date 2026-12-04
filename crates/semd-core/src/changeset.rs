@@ -5,52 +5,78 @@ use crate::{file::FileChange, revision::Revision, RepoPath};
 /// Top-level JSON document. `schema_version` is 1; additive changes only.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ChangeSet {
+    /// Version of the JSON contract (`docs/CLI.md` §7).
     pub schema_version: u32,
+    /// Base revision of the diff.
     pub base: Revision,
+    /// Head revision of the diff.
     pub head: Revision,
     /// Sorted: status group, then path.
     pub files: Vec<FileChange>,
+    /// Aggregate counts for the whole diff.
     pub summary: Summary,
     /// Analysis-level warnings (not per-file).
     #[serde(default)]
     pub warnings: Vec<Warning>,
 }
 
+/// Aggregate file, line and symbol counts.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Summary {
+    /// Number of files in the diff.
     pub files_changed: u32,
+    /// Counts by file status.
     pub files: FileCounts,
+    /// Counts by symbol delta kind.
     pub symbols: SymbolCounts,
+    /// Added diff lines, context excluded.
     pub lines_added: u32,
+    /// Removed diff lines, context excluded.
     pub lines_removed: u32,
+    /// Total block moves reported.
     pub block_moves: u32,
 }
 
+/// File counts by status.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileCounts {
+    /// Added files.
     pub added: u32,
+    /// Deleted files.
     pub deleted: u32,
+    /// Modified files.
     pub modified: u32,
+    /// Files whose directory changed but basename did not.
     pub moved: u32,
+    /// Files renamed and/or renamed-and-moved.
     pub renamed: u32,
 }
 
+/// Symbol delta counts by kind.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SymbolCounts {
+    /// Symbols present only on the head side.
     pub added: u32,
+    /// Symbols present only on the base side.
     pub removed: u32,
+    /// Symbols with a changed qualified name.
     pub renamed: u32,
+    /// Symbols whose path changed.
     pub relocated: u32,
+    /// Symbols with a changed signature.
     pub signature_changed: u32,
+    /// Symbols with a changed body.
     pub body_changed: u32,
+    /// Symbols touched only by layout/comment changes.
     pub reformatted: u32,
+    /// Symbols whose order changed within a file.
     pub reordered: u32,
 }
 
 impl Summary {
     /// Build a summary from file changes. Line totals come from the hunks;
-    /// symbol counters come from the deltas (M4; empty before that). A
-    /// delta may increment several buckets (e.g. renamed + relocated).
+    /// symbol counters come from the deltas. A delta may increment several
+    /// buckets (e.g. renamed + relocated).
     pub fn from_files(files: &[FileChange]) -> Self {
         let mut out = Summary {
             files_changed: files.len() as u32,
@@ -112,24 +138,37 @@ impl Summary {
     }
 }
 
+/// A non-fatal analysis problem, surfaced with the diff.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Warning {
+    /// Stable machine-readable category.
     pub code: WarningCode,
+    /// File the warning belongs to, when it is per-file.
     #[serde(default)]
     pub path: Option<RepoPath>,
+    /// Human-readable explanation.
     pub message: String,
 }
 
+/// Warning categories (`docs/CLI.md` §7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WarningCode {
+    /// The file looked binary and was not analyzed.
     BinaryFile,
+    /// No parser is registered for the file's language.
     UnsupportedLanguage,
+    /// The file exceeded a size or budget cap.
     TooLarge,
+    /// The path or content was not valid UTF-8.
     NonUtf8,
+    /// The parser reported an error.
     ParserFailed,
+    /// Matching could not choose between candidates.
     AmbiguousMatch,
+    /// The parse cache was unavailable.
     CacheUnavailable,
+    /// Anything else.
     Other,
 }
 
@@ -137,19 +176,35 @@ pub enum WarningCode {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum AnalysisState {
+    /// The file was parsed and matched.
     Analyzed,
-    Skipped { reason: SkipReason },
-    Failed { message: String },
+    /// The file was deliberately not analyzed.
+    Skipped {
+        /// Why it was skipped.
+        reason: SkipReason,
+    },
+    /// Analysis was attempted and failed.
+    Failed {
+        /// Parser or analysis error.
+        message: String,
+    },
 }
 
+/// Explicit reasons a file is not analyzed (`docs/CLI.md` §7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SkipReason {
+    /// Binary content (NUL byte in the first 8 KiB).
     Binary,
+    /// No parser for the language.
     UnsupportedLanguage,
+    /// Over the per-file size cap.
     TooLarge,
+    /// Git submodule entry.
     Submodule,
+    /// Git LFS pointer file.
     LfsPointer,
+    /// The path itself is not valid UTF-8.
     NonUtf8Path,
 }
 

@@ -4,6 +4,7 @@
 //! and (later) the semantic fixture matrix.
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod ansi;
 pub mod assert;

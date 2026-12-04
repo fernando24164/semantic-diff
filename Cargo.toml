@@ -16,6 +16,9 @@ rayon = "1"
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
 similar = "2"
 clap = { version = "4", features = ["derive"] }
+clap_complete = "4"
+clap_mangen = "0.2"
+toml = "0.8"
 anstream = "0.6"
 unicode-width = "0.2"
 terminal_size = "0.4"
@@ -32,7 +35,7 @@ tree-sitter-javascript = "0.25"
 tree-sitter-go = "0.25"
 blake3 = "1"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
-postcard = { version = "1", features = ["alloc"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
 zstd = "0.13"
 serde_toon = "0.3"
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }

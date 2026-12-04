@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-semd-core = { path = "../semd-core" }
+semd-core = { path = "../semd-core", version = "0.1.0" }
 tree-sitter.workspace = true
 tree-sitter-rust.workspace = true
 tree-sitter-python.workspace = true
@@ -21,7 +21,7 @@ postcard.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
-semd-core = { path = "../semd-core" }
-semd-testkit = { path = "../semd-testkit" }
+semd-core = { path = "../semd-core", version = "0.1.0" }
+semd-testkit = { path = "../semd-testkit", version = "0.1.0" }
 serde_json.workspace = true
 tempfile.workspace = true

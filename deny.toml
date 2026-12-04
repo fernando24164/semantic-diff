@@ -9,18 +9,27 @@
 [advisories]
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
-unmaintained = "warn"
-unsound = "deny"
+unmaintained = "all"
+unsound = "all"
+# git2 0.20.4 is the newest release. Both advisories concern APIs semd never
+# calls (`Remote::list`, `Blame::blame_buffer`); revisit when git2 ships a fix.
+# chrono is a transitive serde_toon dependency with no safe upgrade; semd only
+# serializes/deserializes its own types.
+ignore = [
+  "RUSTSEC-2026-0183",
+  "RUSTSEC-2026-0184",
+  "RUSTSEC-2026-0543",
+]
 
 [licenses]
-unlicensed = "deny"
 allow = [
   "MIT",
   "Apache-2.0",
   "BSD-2-Clause",
   "BSD-3-Clause",
-  "ISC",
+  "BSL-1.0",
   "Unicode-3.0",
+  "Zlib",
 ]
 confidence-threshold = 0.8
 exceptions = []

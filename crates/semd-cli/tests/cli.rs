@@ -1013,3 +1013,258 @@ fn toon_conflicts_with_json() {
         .code(2)
         .stderr(predicates::str::contains("only one of"));
 }
+
+#[test]
+fn repo_config_theme_applies_from_a_subdirectory() {
+    let (t, base, head) = test_repo();
+    t.write("semd.toml", "[render]\ntheme = \"mono\"\n");
+    let sub = t.path().join("nested");
+    std::fs::create_dir_all(&sub).unwrap();
+    let out = semd()
+        .current_dir(&sub)
+        .args(["--from", &base, "--to", &head, "--color", "always", "--raw"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(!out.contains(&0x1b), "repo config theme was ignored");
+}
+
+#[test]
+fn explicit_config_beats_repo_config_and_no_config_skips_both() {
+    let (t, base, head) = test_repo();
+    t.write("semd.toml", "[render]\ntheme = \"mono\"\n");
+    let explicit = t.path().join("explicit.toml");
+    std::fs::write(&explicit, "[render]\ntheme = \"ansi\"\n").unwrap();
+
+    let colored = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--config",
+            explicit.to_str().unwrap(),
+            "--color",
+            "always",
+            "--raw",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(
+        colored.contains(&0x1b),
+        "--config did not win over semd.toml"
+    );
+
+    let plain = semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--no-config",
+            "--color",
+            "always",
+            "--raw",
+        ])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(
+        plain.contains(&0x1b),
+        "--no-config should fall back to the colored default theme"
+    );
+
+    semd()
+        .current_dir(t.path())
+        .args(["--config", "x.toml", "--no-config"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("cannot combine"));
+}
+
+#[test]
+fn repo_config_overrides_user_config() {
+    let user = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(user.path().join("semd")).unwrap();
+    std::fs::write(
+        user.path().join("semd").join("config.toml"),
+        "[render]\ntheme = \"mono\"\n",
+    )
+    .unwrap();
+
+    let (t, base, head) = test_repo();
+    t.write("semd.toml", "[render]\ntheme = \"ansi\"\n");
+    let out = semd()
+        .env("XDG_CONFIG_HOME", user.path())
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--color", "always", "--raw"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(
+        out.contains(&0x1b),
+        "repo config should override the user config"
+    );
+}
+
+#[test]
+fn semd_config_env_selects_the_user_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("custom.toml");
+    std::fs::write(&path, "[render]\ntheme = \"mono\"\n").unwrap();
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .env("SEMD_CONFIG", &path)
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--color", "always", "--raw"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(!out.contains(&0x1b), "SEMD_CONFIG was not read");
+}
+
+#[test]
+fn bad_or_unknown_config_keys_exit_2() {
+    let (t, _, _) = test_repo();
+    t.write("semd.toml", "[analysis]\nmin_similarty = 0.9\n");
+    semd()
+        .current_dir(t.path())
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("semd: error:"))
+        .stderr(predicates::str::contains("min_similarty"));
+
+    t.write("semd.toml", "[analysis]\nmin_similarity = 1.5\n");
+    semd()
+        .current_dir(t.path())
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("min_similarity"));
+}
+
+#[test]
+fn config_languages_replace_the_defaults() {
+    let (t, base, head) = test_repo();
+    t.write("semd.toml", "[analysis]\nlanguages = [\"go\"]\n");
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    // `.txt` was never analyzable; this only proves the array parsed and the
+    // run still succeeds. A Rust fixture below asserts the disabled language.
+    assert_eq!(json["schema_version"], 1);
+
+    let t = TestRepo::init();
+    t.write("a.rs", "fn a() {}\n");
+    let base = t.commit("base");
+    t.write("a.rs", "fn a() {}\nfn b() {}\n");
+    let head = t.commit("head");
+    t.write("semd.toml", "[analysis]\nlanguages = [\"go\"]\n");
+    let out = semd()
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--json"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(json["files"][0]["analysis"]["state"], "skipped");
+    assert_eq!(
+        json["files"][0]["analysis"]["reason"],
+        "unsupported_language"
+    );
+}
+
+#[test]
+fn completions_and_man_pages_are_generated() {
+    for shell in ["bash", "zsh", "fish"] {
+        let out = semd()
+            .args(["completions", shell])
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("semd"), "{shell} completion lost the name");
+    }
+
+    let out = semd()
+        .arg("man")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains(".TH"), "man page has no roff title:\n{text}");
+    assert!(text.contains("semd"), "man page lost the command name");
+}
+
+#[test]
+fn semd_theme_env_is_used_when_the_flag_is_absent() {
+    let (t, base, head) = test_repo();
+    let out = semd()
+        .env("SEMD_THEME", "mono")
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--color", "always", "--raw"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    assert!(!out.contains(&0x1b), "SEMD_THEME was ignored");
+
+    semd()
+        .env("SEMD_THEME", "solarized")
+        .current_dir(t.path())
+        .args(["--from", &base, "--to", &head, "--raw"])
+        .assert()
+        .code(2)
+        .stderr(predicates::str::contains("SEMD_THEME"));
+}
+
+#[test]
+fn cache_dir_override_writes_symbols_there() {
+    let t = TestRepo::init();
+    t.write("a.rs", "fn a() {}\n");
+    let base = t.commit("base");
+    t.write("a.rs", "fn a() {}\nfn b() {}\n");
+    let head = t.commit("head");
+    let cache = tempfile::tempdir().unwrap();
+    semd()
+        .current_dir(t.path())
+        .args([
+            "--from",
+            &base,
+            "--to",
+            &head,
+            "--cache-dir",
+            cache.path().to_str().unwrap(),
+            "--json",
+        ])
+        .assert()
+        .success();
+    let symbols = cache.path().join("v1").join("symbols");
+    let count = std::fs::read_dir(&symbols).unwrap().count();
+    assert!(count > 0, "no cache entries under {}", symbols.display());
+}

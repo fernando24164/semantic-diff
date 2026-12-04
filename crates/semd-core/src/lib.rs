@@ -6,6 +6,7 @@
 //! configuration and errors. See `docs/ARCHITECTURE.md` §5.
 
 #![forbid(unsafe_code)]
+#![deny(missing_docs)]
 
 pub mod block;
 pub mod changeset;
@@ -38,10 +39,15 @@ pub use symbol::{LineSpan, Symbol, SymbolKind, Visibility};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguageId {
+    /// Rust (`.rs`).
     Rust,
+    /// Python (`.py`, `.pyi`).
     Python,
+    /// TypeScript (`.ts`, `.tsx`).
     TypeScript,
+    /// JavaScript (`.js`, `.jsx`, `.mjs`, `.cjs`).
     JavaScript,
+    /// Go (`.go`).
     Go,
 }
 
