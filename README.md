@@ -169,8 +169,8 @@ debugging.
 
 The `folder-map` agent skill turns a `semd` run into one self-contained HTML page where every
 folder is a box and every changed file carries the semantic deltas inside it. The skill lives in
-[`.opencode/skills/folder-map/`](.opencode/skills/folder-map/) and OpenCode discovers it
-automatically; ask for a "folder map" of a branch or PR. The renderer is stdlib Python, so you can
+[`.agents/skills/folder-map/`](.agents/skills/folder-map/) and agents discover it automatically;
+ask for a "folder map" of a branch or PR. The renderer is stdlib Python, so you can
 also run it by hand:
 
 ```bash
@@ -179,6 +179,11 @@ python3 .opencode/skills/folder-map/scripts/folder-map.py /tmp/semd-map.json -o 
 ```
 
 Narrow it to a subtree with the usual pathspec: `semd main...HEAD -- src/ crates/ ...`.
+
+![HTML folder-map report: three-column review](docs/assets/folder-map-review.png)
+
+*The HTML report's three-column review (before · changes · after) with a pinned change
+highlighted on both sides.*
 
 Open `folder-map.html` in a browser. Each folder box shows its file count and `+`/`−` lines; the
 header carries the revision range and totals. Click a file to expand symbol renames, relocations,
@@ -261,7 +266,8 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) §16 and [`CHANGELOG.md`](CHA
 - Type checking, compilation, or build-system integration.
 - Storing state in the repo, running hooks, or modifying the working tree (the parse cache lives
   under the user cache dir).
-- GUI. Terminal output only (a TUI is post-v1).
+- Standalone GUI/TUI applications. Terminal output is the primary surface; the folder-map skill
+  above emits a static HTML *report* instead of an app shell (a TUI is post-v1).
 
 ## License
 
