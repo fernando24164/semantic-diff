@@ -165,6 +165,46 @@ debugging.
 
 ---
 
+## Interactive folder map
+
+The `folder-map` agent skill turns a `semd` run into one self-contained HTML page where every
+folder is a box and every changed file carries the semantic deltas inside it. The skill lives in
+[`.opencode/skills/folder-map/`](.opencode/skills/folder-map/) and OpenCode discovers it
+automatically; ask for a "folder map" of a branch or PR. The renderer is stdlib Python, so you can
+also run it by hand:
+
+```bash
+semd main...HEAD --json --no-pager > /tmp/semd-map.json
+python3 .opencode/skills/folder-map/scripts/folder-map.py /tmp/semd-map.json -o folder-map.html
+```
+
+Narrow it to a subtree with the usual pathspec: `semd main...HEAD -- src/ crates/ ...`.
+
+Open `folder-map.html` in a browser. Each folder box shows its file count and `+`/`−` lines; the
+header carries the revision range and totals. Click a file to expand symbol renames, relocations,
+body edits, refactor hints, block moves and warnings with their confidence; click a folder to
+collapse it. The `Review ⧉` button opens a static three-column review (before · changes · after):
+each symbol's span on both sides is painted by change kind (left bar, margin glyph, and word —
+never colour alone), with subtle syntax tint and word-level highlights on paired changed lines;
+lines absent from the JSON hunks show as `⋮ n unchanged lines omitted` gaps. Hover a change to
+preview its spans on both sides, click or press `Enter` to pin it, `↑`/`↓` to move between
+changes, `←`/`→` to walk files in map order, `Esc` to close. Inferred matches (confidence below
+100%) are hatched and labelled, reformatted-only symbols stay grey, and cross-file moves link
+between the two files' reviews. Filter by text or
+status, hide unanalyzed files, expand/collapse everything, or press `/` to search. The page embeds
+the JSON and works offline.
+
+The canonical skill copy lives at `.agents/skills/folder-map/` (the shared Agent Skills location
+read by Codex and OpenCode, including its `agents/openai.yaml` UI metadata);
+`.claude/skills/folder-map` and `.opencode/skills/folder-map` are symlinks to it so Claude Code
+and OpenCode find it natively — edit only the canonical copy. To install it globally into other
+projects once this repo is on GitHub:
+`npx skills add fernando24164/semantic-diff --skill folder-map -g` (the skills CLI places it
+per agent), or copy the folder into `~/.agents/skills/` (Codex/OpenCode), `~/.claude/skills/`
+(Claude Code), or `~/.config/opencode/skills/` (OpenCode).
+
+---
+
 ## Performance
 
 `cargo xtask bench` measures the parse/match pipeline on generated Rust files

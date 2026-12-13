@@ -1,0 +1,3 @@
+interface:
+  display_name: "Folder Map Report"
+  short_description: "Visual HTML map of a semd diff with three-column review"
